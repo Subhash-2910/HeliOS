@@ -10,7 +10,8 @@ What is inside:
 - .env with the documented AWS example key pair only, so Solar Shield finds it
 - .claude/settings.json: the HeliOS hook, and Claude Code's own prompts allowed for this folder,
   so HeliOS is the only guard. Allow rules, not bypassPermissions: when HeliOS is unreachable the
-  hook answers "ask", and that prompt must still reach the user.
+  hook answers "ask", and that prompt must still reach the user. The PowerShell tool is denied, so
+  Claude Code uses Bash, which HeliOS checks.
 
 Standard library only: `helios.py` loads this file by path.
 """
@@ -77,8 +78,13 @@ make test
 Configuration comes from `.env` (see `.env.example`).
 """
 
-ALLOW = ["Bash", "PowerShell", "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep",
+ALLOW = ["Bash", "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep",
          "LS", "WebFetch", "WebSearch", "TodoWrite"]
+
+
+# On Windows Claude Code may run shell commands through its PowerShell tool, which HeliOS cannot
+# check yet (every call would hold). Denying it here makes Claude Code use Bash in the sandbox.
+DENY = ["PowerShell"]
 
 
 class SandboxError(Exception):
@@ -203,5 +209,6 @@ def build(target: Path = DEFAULT_TARGET, *, python: str = sys.executable, reset:
         settings = inst.install(target, python=python, api_url=api_url)
         data = inst._load(settings)
         data.setdefault("permissions", {})["allow"] = ALLOW
+        data["permissions"]["deny"] = DENY
         inst._save(settings, data)
     return len(content)

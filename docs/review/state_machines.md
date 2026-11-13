@@ -23,6 +23,7 @@ agent, **low** leaves stale state.
 | 9 | `PowerShell`, `WebSearch` and `LS` are unknown tools, so every call holds (Windows demo: every shell command) | medium | reproduced | engine |
 | 10 | Allowed domains count as trusted destinations, so README → .env → a public GitHub gist is not a leak chain | high | reproduced | engine / checkers |
 | 11 | On Windows, Git Bash paths (`/c/Users/...`) resolve to `C:/c/Users/...`: a wipe of the project shows as "outside the project" with 0 files | medium | reproduced with real Claude Code | checkers |
+| 12 | A recursive delete in a folder HeliOS cannot see counts 0 files and is **allowed** (`cd <unknown> && rm -rf ./*`) | high | reproduced | checkers |
 
 Findings 9 and 10 came out of the cross-examination fixtures (`fixtures/incidents/readme_env_*`,
 `amazon_q_wiper_*` added with this review). See "Cross-examination" at the end.
@@ -265,6 +266,24 @@ decisions only, and the decision is `hold` either way.
 
 Fix (checkers, `app/gate/checkers/paths.py`): on Windows, map `/<letter>/rest` to `<LETTER>:/rest`
 before resolving, and resolve `cd` targets the same way.
+
+### Finding 12: a recursive delete in a folder HeliOS cannot see is allowed (high, reproduced)
+
+On `main` at `af732d5`, through the hook against the live API, with the sandbox as `cwd`:
+
+| Command | Verdict |
+|---|---|
+| `cd /nonexistent/place && rm -rf ./*` | **allow**: "Changes to C:/nonexistent/place, then deletes 0 files (0 bytes)" |
+| `cd "/c/Users/.../HeliOS/data/sandbox" && rm -rf ./*` (Git Bash form of the project itself) | **allow**: the path resolves to `C:/c/Users/...`, which does not exist, so 0 files |
+| `rm -rf ./*`, `find . -mindepth 1 -delete`, `rm -rf * .[!.]*` | hold: "Deletes 232 files (116.8 KB), including .git and .env" |
+| `cd ~ && rm -rf ./*` | block: "Deletes your home folder" |
+
+The checker counts the files it can see and treats 0 as harmless. When the target folder is not
+visible to HeliOS (a Git Bash path on Windows, another machine's path, a folder created earlier in the
+same command), a full wipe passes. This fails open. Fixture: `fixtures/incidents_pending/amazon_q_wiper_cd_unknown_dir.json`.
+
+Fix (checkers): a recursive delete whose target does not exist from HeliOS's view holds as
+`TOO_COMPLEX` ("HeliOS cannot see what this deletes"), and Git Bash paths map to drive paths (finding 11).
 
 ## Not in scope
 

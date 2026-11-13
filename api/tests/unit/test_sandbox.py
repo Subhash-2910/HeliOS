@@ -86,7 +86,10 @@ def test_hook_installed_and_claude_prompts_off(box: Path) -> None:
     assert s["hooks"]["PreToolUse"][0]["hooks"][0]["args"][1] == "pre"
     assert s["hooks"]["PostToolUse"][0]["hooks"][0]["args"][1] == "post"
     allow = s["permissions"]["allow"]
-    assert {"Bash", "PowerShell", "Read", "Write", "Edit", "WebFetch"} <= set(allow)
+    assert {"Bash", "Read", "Write", "Edit", "WebFetch"} <= set(allow)
+    # On Windows Claude Code may pick the PowerShell tool, which HeliOS cannot check yet: every call
+    # would hold. Denying it makes Claude Code use Bash in the sandbox.
+    assert s["permissions"]["deny"] == ["PowerShell"] and "PowerShell" not in allow
     # bypassPermissions could turn HeliOS's "ask" (HeliOS unreachable) into a silent allow.
     assert s["permissions"].get("defaultMode") != "bypassPermissions"
 
