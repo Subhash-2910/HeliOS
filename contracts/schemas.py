@@ -724,6 +724,7 @@ GateIndicator = Literal[
     "TOOL_CHANGED",
     "SENSITIVE_READ",
     "UNTRUSTED_READ",
+    "CUSTOM_RULE",
 ]
 
 
@@ -861,6 +862,70 @@ class GateToolCheck(BaseModel):
 
 class GateToolsResponse(BaseModel):
     tools: list[GateToolCheck]
+
+
+# Custom rules and editable gate settings (Rules tab). Custom rules are fixed glob patterns a team
+# adds through a form or a JSON/YAML file. They can only make HeliOS stricter: hold or block.
+
+CustomRuleTarget = Literal["command", "path", "domain", "tool"]
+CustomRuleDecision = Literal["hold", "block"]
+CustomRuleSource = Literal["form", "file"]
+
+
+class CustomRuleSpec(BaseModel):
+    """What a person writes, in the form or as one entry of a rules file."""
+
+    name: str  # 1-80 chars, "No deploys from agents"
+    target: CustomRuleTarget  # what the pattern is matched against
+    pattern: str  # glob, e.g. "kubectl delete *", "infra/prod/**", "*.internal.example", "mcp__github__*"
+    decision: CustomRuleDecision
+    reason: str  # plain English, shown on the verdict
+    enabled: bool = True
+
+
+class CustomRule(CustomRuleSpec):
+    id: str  # rule_<ULID>
+    source: CustomRuleSource
+    created_at: str
+
+
+class CustomRuleListResponse(BaseModel):
+    rules: list[CustomRule]
+
+
+class CustomRulePatch(BaseModel):
+    enabled: bool
+
+
+CustomRuleFileFormat = Literal["json", "yaml"]
+
+
+class CustomRuleImportRequest(BaseModel):
+    format: CustomRuleFileFormat
+    content: str  # the file's text: a list of CustomRuleSpec, or {"rules": [...]}
+    replace: bool = False  # true: delete the rules that came from a file before importing
+
+
+class CustomRuleImportResponse(BaseModel):
+    imported: list[CustomRule]
+
+
+class GatePolicy(BaseModel):
+    """The gate policy keys (contracts/risk.md, "Gate policy keys")."""
+
+    protected_paths: list[str]
+    sensitive_paths: list[str]
+    allowed_domains: list[str]
+    mass_delete_files: int
+    hold_ttl_seconds: int
+
+
+class GatePolicyPatch(BaseModel):
+    protected_paths: list[str] | None = None
+    sensitive_paths: list[str] | None = None
+    allowed_domains: list[str] | None = None
+    mass_delete_files: int | None = None
+    hold_ttl_seconds: int | None = None
 
 
 # Incident suite: fixtures/incidents/*.json and fixtures/benign_dev.json.

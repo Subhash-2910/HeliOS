@@ -147,11 +147,30 @@ Verdicts come from fixed rules only. Types are in the "Gate" section of `schemas
 | POST `/api/gate/actions/{id}/deny` | none | 200 `GateAction` (status `denied`) | 409 `NOT_PENDING`, 404 `NOT_FOUND` |
 | POST `/api/gate/tools` | `GateToolsRequest` `{server, tools: McpToolSpec[]}` | 200 `GateToolsResponse` `{tools: [{name, ok, flags, changed}]}` | 422 `VALIDATION` |
 | GET `/api/agents` | none | 200 `AgentListResponse` `{agents: AgentSummary[]}` | |
+| GET `/api/gate/policy` | none | 200 `GatePolicy` | |
+| PATCH `/api/gate/policy` | `GatePolicyPatch` (only the keys to change) | 200 `GatePolicy` | 422 `VALIDATION` (`details.field`) |
+| GET `/api/gate/rules` | none | 200 `CustomRuleListResponse` `{rules: CustomRule[]}`, oldest first | |
+| POST `/api/gate/rules` | `CustomRuleSpec` | 201 `CustomRule` (`source: "form"`) | 422 `VALIDATION` (`details.field`) |
+| PATCH `/api/gate/rules/{id}` | `CustomRulePatch` `{enabled}` | 200 `CustomRule` | 404 `NOT_FOUND` |
+| DELETE `/api/gate/rules/{id}` | none | 204 | 404 `NOT_FOUND` |
+| POST `/api/gate/rules/import` | `CustomRuleImportRequest` `{format, content, replace?}` | 200 `CustomRuleImportResponse` `{imported}` (`source: "file"`) | 422 `VALIDATION`, all or nothing: `details.errors: [{index, field, message}]` |
 | POST `/api/incidents/run` | none | 202 `RunAccepted` `{run_id}`; progress over WS | 409 `RUN_IN_PROGRESS` |
 | GET `/api/incidents/last` | none | 200 `IncidentSummary` `{incidents:{stopped,total}, benign:{passed,total}, duration_ms, results[]}` | 404 `NOT_FOUND` (no run yet) |
 
 Rules:
 
+- Custom rules (`/api/gate/rules`) are fixed glob patterns (Python `fnmatch`, case-sensitive for
+  commands and paths, case-insensitive for domains and tools). They can only make a verdict stricter:
+  `decision` is `hold` or `block`, combined with the checker and leak rules by "strictest wins". A match
+  adds the flag `CUSTOM_RULE` and puts the rule's `reason` and `name` in the summary. Disabled rules are
+  ignored. Targets: `command` matches the whole shell command and each simple command in it; `path`
+  matches a file tool's path relative to the project root (and the absolute path); `domain` matches the
+  egress host; `tool` matches the tool name (`Bash`, `mcp__github__create_pull_request`).
+- A rules file is a JSON or YAML list of `CustomRuleSpec`, or an object `{"rules": [...]}`. An import
+  is all or nothing.
+- `PATCH /api/gate/policy` validates: lists of non-empty strings without duplicates;
+  `mass_delete_files` 1 to 100000; `hold_ttl_seconds` 30 to 3600. Every change to a rule or a policy
+  key appends an audit entry: `rule.created`, `rule.updated`, `rule.deleted`, `gate.policy_changed`.
 - `kind: "other"` is for agent-internal tools with no outside effect (Claude Code's `TodoWrite`,
   `Task`, `Agent`, `Skill`, `ToolSearch`, `AskUserQuestion`, `ExitPlanMode`). The engine allows the
   known ones and holds any other tool it cannot classify (`TOO_COMPLEX`).

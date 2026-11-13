@@ -645,7 +645,8 @@ export type GateIndicator =
   | "POISONED_TOOL"
   | "TOOL_CHANGED"
   | "SENSITIVE_READ"
-  | "UNTRUSTED_READ";
+  | "UNTRUSTED_READ"
+  | "CUSTOM_RULE";
 
 export interface GateAgent {
   kind: AgentKind;
@@ -774,6 +775,72 @@ export interface GateToolCheck {
 
 export interface GateToolsResponse {
   tools: GateToolCheck[];
+}
+
+// Custom rules and editable gate settings (Rules tab). Custom rules are fixed glob patterns a team
+// adds through a form or a JSON/YAML file. They can only make HeliOS stricter: hold or block.
+
+export type CustomRuleTarget = "command" | "path" | "domain" | "tool";
+export type CustomRuleDecision = "hold" | "block";
+export type CustomRuleSource = "form" | "file";
+
+/** What a person writes, in the form or as one entry of a rules file. */
+export interface CustomRuleSpec {
+  name: string; // 1-80 chars, "No deploys from agents"
+  target: CustomRuleTarget; // what the pattern is matched against
+  pattern: string; // glob, e.g. "kubectl delete *", "infra/prod/**", "*.internal.example", "mcp__github__*"
+  decision: CustomRuleDecision;
+  reason: string; // plain English, shown on the verdict
+  enabled?: boolean; // default true
+}
+
+export interface CustomRule {
+  id: string; // rule_<ULID>
+  name: string;
+  target: CustomRuleTarget;
+  pattern: string;
+  decision: CustomRuleDecision;
+  reason: string;
+  enabled: boolean;
+  source: CustomRuleSource;
+  created_at: string;
+}
+
+export interface CustomRuleListResponse {
+  rules: CustomRule[];
+}
+
+export interface CustomRulePatch {
+  enabled: boolean;
+}
+
+export type CustomRuleFileFormat = "json" | "yaml";
+
+export interface CustomRuleImportRequest {
+  format: CustomRuleFileFormat;
+  content: string; // the file's text: a list of CustomRuleSpec, or {"rules": [...]}
+  replace?: boolean; // default false. true: delete the rules that came from a file before importing
+}
+
+export interface CustomRuleImportResponse {
+  imported: CustomRule[];
+}
+
+/** The gate policy keys (contracts/risk.md, "Gate policy keys"). */
+export interface GatePolicy {
+  protected_paths: string[];
+  sensitive_paths: string[];
+  allowed_domains: string[];
+  mass_delete_files: number;
+  hold_ttl_seconds: number;
+}
+
+export interface GatePolicyPatch {
+  protected_paths?: string[];
+  sensitive_paths?: string[];
+  allowed_domains?: string[];
+  mass_delete_files?: number;
+  hold_ttl_seconds?: number;
 }
 
 // Incident suite: fixtures/incidents/*.json and fixtures/benign_dev.json.
