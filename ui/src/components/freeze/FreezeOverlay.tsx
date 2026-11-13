@@ -1,4 +1,5 @@
 import { Biohazard } from "@phosphor-icons/react";
+import { AnimatePresence, motion } from "framer-motion";
 import { BigNumber } from "@/components/BigNumber";
 import { FreezeActions, FreezeFrame } from "@/components/freeze/FreezeFrame";
 import { LinkedImpactCaption } from "@/components/freeze/LinkedImpactCaption";
@@ -17,13 +18,16 @@ import { RowPreviewTable } from "@/components/freeze/RowPreviewTable";
 import { ReasonsCard, SaferAlternativeCard } from "@/components/freeze/SaferAlternativeCard";
 import { IndicatorChips } from "@/components/IndicatorChips";
 import { ModeChip } from "@/components/ModeChip";
+import { layoutTransition } from "@/components/motion/list";
+import { PresenceDiv, useSwapMotion } from "@/components/motion/Swap";
 import { SigningSummary } from "@/components/freeze/SigningSummary";
 import { SqlBlock } from "@/components/SqlBlock";
 import { Stamp } from "@/components/Stamp";
 import { Tag } from "@/components/Tag";
 import { formatNumber } from "@/lib/format";
+import { useMotionSettings } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { DURATION, ms } from "@/theme/motion";
+import { DURATION, EASE, LIST_SLIDE_PX, secs } from "@/theme/motion";
 
 /**
  * The freeze screen (§6.3), "Poster" layout. The left column is the verdict,
@@ -32,7 +36,9 @@ import { DURATION, ms } from "@/theme/motion";
  * rows. Actions sit in a bar pinned to the bottom.
  *
  * The same component shows the safer alternative: when `record` changes to
- * it, the numbers roll, the dial falls back and the alarm colour turns to ok.
+ * it, the numbers roll, the dial falls back and the alarm colour turns to ok
+ * (cross-fades), and the strip under the rows swaps with a fade while it
+ * slides to its new place. The rejection banner fades out when it is cleared.
  */
 export function FreezeOverlay({
   record,
@@ -57,6 +63,11 @@ export function FreezeOverlay({
   const at = (time: number) => (first && playIntro ? time : 0);
   const linked = primaryLinked(report.linked);
   const title = statementTitle(record);
+  const { reduced } = useMotionSettings();
+  const swap = useSwapMotion("pop");
+  const strip = useSwapMotion("fade");
+  const colour = { duration: secs(reduced ? DURATION.reducedFade : DURATION.colourShift), ease: EASE.out };
+  const slotKey = result ? "result" : held ? "safer" : "reasons";
 
   return (
     <FreezeFrame
@@ -66,21 +77,46 @@ export function FreezeOverlay({
       autoFocus={autoFocus}
       onDismiss={onDismiss}
     >
-      {banner ? <div className="absolute inset-x-4 top-4 z-10">{banner}</div> : null}
+      <AnimatePresence initial={false}>
+        {banner ? (
+          <PresenceDiv
+            key="banner"
+            className="absolute inset-x-4 top-4 z-10"
+            exit={{ opacity: 0, transition: { duration: secs(reduced ? DURATION.reducedFade : DURATION.exit) } }}
+          >
+            {banner}
+          </PresenceDiv>
+        ) : null}
+      </AnimatePresence>
       <div className="grid h-full grid-cols-[404px_1fr] grid-rows-[minmax(0,1fr)_auto]">
-        <aside
-          className={cn(
-            "flex min-h-0 flex-col gap-4 border-r border-line bg-linear-to-b to-transparent p-6 transition-colors",
-            held ? "from-danger/15" : "from-ok/10",
-          )}
-          style={{ transitionDuration: `${ms(DURATION.colourShift)}ms` }}
-        >
-          <div className="flex h-11 items-center gap-3">
-            {held ? (
-              <Stamp kind="FROZEN" size="lg" delay={FREEZE_AT.stamp} animate={playIntro} />
-            ) : (
-              <Tag tone="ok">{report.decision}</Tag>
-            )}
+        <aside className="relative isolate flex min-h-0 flex-col gap-4 border-r border-line p-6">
+          {/* Danger wash and ok wash, cross-faded behind the column. */}
+          {(["held", "safe"] as const).map((look) => (
+            <motion.div
+              key={look}
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute inset-0 -z-10 bg-linear-to-b to-transparent",
+                look === "held" ? "from-danger/15" : "from-ok/10",
+              )}
+              initial={false}
+              animate={{ opacity: (look === "held") === held ? 1 : 0 }}
+              transition={colour}
+            />
+          ))}
+          <div className="relative flex h-11 items-center gap-3">
+            {/* FROZEN -> the decision chip on the safer query: the stamp fades out as the chip pops in. */}
+            <AnimatePresence mode="popLayout" initial={false}>
+              {held ? (
+                <PresenceDiv key="stamp" className="flex" exit={swap.exit} transition={swap.transition}>
+                  <Stamp kind="FROZEN" size="lg" delay={FREEZE_AT.stamp} animate={playIntro} />
+                </PresenceDiv>
+              ) : (
+                <PresenceDiv key="decision" className="flex" {...swap}>
+                  <Tag tone="ok">{report.decision}</Tag>
+                </PresenceDiv>
+              )}
+            </AnimatePresence>
             <span className="ml-auto flex items-center gap-2">
               <ModeChip mode={mode} compact className="bg-bg-2" />
               {proposal.tainted ? (
@@ -132,7 +168,7 @@ export function FreezeOverlay({
           </div>
         </aside>
 
-        <div className="flex min-h-0 min-w-0 flex-col gap-4 p-6">
+        <div className="relative flex min-h-0 min-w-0 flex-col gap-4 p-6">
           <div className="grid shrink-0 grid-cols-[auto_1fr] items-center gap-8">
             <RiskDial
               score={report.risk.score}
@@ -152,18 +188,26 @@ export function FreezeOverlay({
             flash={restoredFlash}
             className="flex-1"
           />
-          {result ? (
-            <div className="shrink-0">{result}</div>
-          ) : held ? (
-            <SaferAlternativeCard
-              alternative={alternative}
-              loading={alternativeLoading}
-              layout="strip"
-              className="shrink-0"
-            />
-          ) : (
-            <ReasonsCard reasons={report.reasons} layout="strip" className="max-h-24 shrink-0" />
-          )}
+          {/* Safer card -> reasons -> execution result: fades in while it slides to its new place. */}
+          <AnimatePresence mode="popLayout" initial={false}>
+            <PresenceDiv
+              key={slotKey}
+              className={cn("shrink-0", slotKey === "reasons" && "max-h-24 min-h-0")}
+              layout={reduced ? false : "position"}
+              initial={reduced ? strip.initial : { opacity: 0, y: LIST_SLIDE_PX }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={strip.exit}
+              transition={{ ...strip.transition, layout: layoutTransition() }}
+            >
+              {result ? (
+                result
+              ) : held ? (
+                <SaferAlternativeCard alternative={alternative} loading={alternativeLoading} layout="strip" />
+              ) : (
+                <ReasonsCard reasons={report.reasons} layout="strip" className="max-h-24" />
+              )}
+            </PresenceDiv>
+          </AnimatePresence>
         </div>
 
         <FreezeActions

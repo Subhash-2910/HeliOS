@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -24,9 +25,10 @@ export function Pane({ title, meta, actions, children, bodyClassName }: PaneProp
         ) : null}
         {actions ? <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div> : null}
       </header>
-      <div className={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden", bodyClassName)}>
+      {/* layoutScroll: rows that slide to a new place measure against this scroller. */}
+      <motion.div layoutScroll className={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden", bodyClassName)}>
         {children}
-      </div>
+      </motion.div>
     </section>
   );
 }

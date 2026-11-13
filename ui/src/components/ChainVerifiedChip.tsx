@@ -1,4 +1,5 @@
 import { CircleNotch, LinkBreak, LinkSimple, SealCheck } from "@phosphor-icons/react";
+import { Swap } from "@/components/motion/Swap";
 import { formatNumber } from "@/lib/format";
 import { chipBase, cn } from "@/lib/utils";
 
@@ -20,11 +21,11 @@ export interface ChainVerifiedChipProps {
   className?: string;
 }
 
-/** Audit hash-chain status for the top bar and the scoreboard. */
+/** Audit hash-chain status for the top bar and the scoreboard. A new state cross-fades with a small pop. */
 export function ChainVerifiedChip({ state, entries, firstBadSeq, className }: ChainVerifiedChipProps) {
   const look = LOOK[state];
   return (
-    <span className={cn(chipBase, look.className, className)}>
+    <Swap swapKey={state} className={cn(chipBase, look.className, className)}>
       {state === "verified" ? <SealCheck size={14} weight="fill" aria-hidden="true" /> : null}
       {state === "broken" ? <LinkBreak size={14} weight="bold" aria-hidden="true" /> : null}
       {state === "checking" ? (
@@ -42,6 +43,6 @@ export function ChainVerifiedChip({ state, entries, firstBadSeq, className }: Ch
           seq {formatNumber(firstBadSeq)}
         </span>
       ) : null}
-    </span>
+    </Swap>
   );
 }

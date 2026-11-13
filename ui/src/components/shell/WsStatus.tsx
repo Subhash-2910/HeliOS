@@ -1,3 +1,4 @@
+import { Swap } from "@/components/motion/Swap";
 import { cn } from "@/lib/utils";
 import type { WsStatus } from "@/lib/ws";
 
@@ -9,13 +10,13 @@ const WS_LOOK: Record<WsStatus, { label: string; dot: string }> = {
   closed: { label: "Live updates off", dot: "bg-danger" },
 };
 
-/** The footer's WebSocket status: a dot and a label. */
+/** The footer's WebSocket status: dot and label cross-fade when it changes. */
 export function WsStatusIndicator({ status }: { status: WsStatus }) {
   const ws = WS_LOOK[status];
   return (
-    <span className="flex items-center gap-2">
+    <Swap swapKey={status} variant="fade" className="flex items-center gap-2">
       <span className={cn("size-1.5 rounded-full", ws.dot)} aria-hidden="true" />
       {ws.label}
-    </span>
+    </Swap>
   );
 }

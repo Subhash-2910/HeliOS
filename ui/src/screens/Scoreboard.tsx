@@ -167,6 +167,7 @@ export function Scoreboard() {
             columns={CASE_COLUMNS}
             rows={revealed}
             rowKey={(row) => row.id}
+            motionRows="enter"
           />
         ) : (
           <EmptyState icon={GridFour} title="No cases to show" className="m-4" />

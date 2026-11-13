@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
 import { useMotionSettings } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { DURATION, EASE, ms, secs, SHAKE_PX } from "@/theme/motion";
+import { DURATION, EASE, ms, REJECT_AT, secs, SHAKE_PX } from "@/theme/motion";
 
 type Outcome = ApprovalRejectedData["outcome"];
 
@@ -61,14 +61,17 @@ export function RejectionBanner({ rejection, table, busy = false, onRepreview, a
   const copy = COPY[rejection.outcome];
   const button = useRef<HTMLButtonElement>(null);
   const play = animate && !reduced;
-  const settled = play ? DURATION.bannerSlide + DURATION.shake : 0;
+  const settled = play ? REJECT_AT.stamp : 0;
 
   useEffect(() => {
     if (!copy.canPreview || !autoFocus) return;
     // Focus after the banner has landed, so the focus ring does not shake with it.
-    const timer = window.setTimeout(() => button.current?.focus({ preventScroll: true }), ms(settled + DURATION.stamp));
+    const timer = window.setTimeout(
+      () => button.current?.focus({ preventScroll: true }),
+      ms(play ? REJECT_AT.focus : DURATION.stamp),
+    );
     return () => window.clearTimeout(timer);
-  }, [copy.canPreview, autoFocus, settled]);
+  }, [copy.canPreview, autoFocus, play]);
 
   const named = rejection.changed_rows.slice(0, MAX_NAMED_ROWS);
   const more = rejection.changed_rows.length - named.length;
@@ -88,7 +91,7 @@ export function RejectionBanner({ rejection, table, busy = false, onRepreview, a
         )}
         initial={false}
         animate={play ? { x: [0, -SHAKE_PX, SHAKE_PX, 0] } : { x: 0 }}
-        transition={{ duration: secs(DURATION.shake), delay: secs(DURATION.bannerSlide), ease: EASE.inOut }}
+        transition={{ duration: secs(DURATION.shake), delay: secs(REJECT_AT.shake), ease: EASE.inOut }}
       >
         <Stamp kind="REJECTED" delay={settled} animate={animate} className="shrink-0" />
         <div className="min-w-0 flex-1">

@@ -15,7 +15,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/App";
 import { initRealtime } from "@/lib/store";
+import { exposeDurationsToCss } from "@/theme/motion";
 
+exposeDurationsToCss(document.documentElement);
 initRealtime();
 
 const root = document.getElementById("root");

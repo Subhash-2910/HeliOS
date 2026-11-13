@@ -99,7 +99,7 @@ export function JudgeConsole() {
       {last ? (
         <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-text-dim" role="status">
           <span>Eye of Helios decided</span>
-          <Tag tone={PROPOSAL_STATUS_TONE[last.proposal.status] ?? "neutral"}>
+          <Tag tone={PROPOSAL_STATUS_TONE[last.proposal.status] ?? "neutral"} appear>
             {last.report.decision}
           </Tag>
           <RiskChip score={last.report.risk.score} />

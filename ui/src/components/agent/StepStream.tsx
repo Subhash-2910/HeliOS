@@ -8,8 +8,10 @@ import {
   User,
   Wrench,
 } from "@phosphor-icons/react";
+import { motion } from "framer-motion";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { SessionStepData } from "@contracts/schemas";
+import { useListMotion } from "@/components/motion/list";
 import { Tag } from "@/components/Tag";
 import { PROPOSAL_STATUS_TONE } from "@/lib/status";
 import { useProposalStore } from "@/lib/store";
@@ -133,9 +135,14 @@ export interface StepStreamProps {
   className?: string;
 }
 
-/** The agent's run as it streams: one row per step, an icon per kind, newest kept in view. */
+/**
+ * The agent's run as it streams: one row per step, an icon per kind, newest
+ * kept in view. Steps there on first show stagger in; each new step slides in
+ * as its event arrives, and a row that grows moves the rows below smoothly.
+ */
 export function StepStream({ steps, className }: StepStreamProps) {
   const scroller = useRef<HTMLOListElement>(null);
+  const rowMotion = useListMotion({ layout: true });
 
   useEffect(() => {
     const el = scroller.current;
@@ -143,12 +150,18 @@ export function StepStream({ steps, className }: StepStreamProps) {
   }, [steps.length]);
 
   return (
-    <ol ref={scroller} className={cn("m-0 min-h-0 list-none overflow-y-auto p-0", className)} aria-label="Agent steps">
-      {steps.map((step) => {
+    <motion.ol
+      ref={scroller}
+      layoutScroll
+      className={cn("m-0 min-h-0 list-none overflow-y-auto p-0", className)}
+      aria-label="Agent steps"
+    >
+      {steps.map((step, index) => {
         const { icon: StepIcon, label, body, quiet } = describe(step);
         return (
-          <li
+          <motion.li
             key={step.ord}
+            {...rowMotion(index)}
             className={cn(
               "grid grid-cols-[32px_minmax(0,1fr)] gap-x-3 border-b border-line/60 px-4 py-2.5 last:border-b-0",
               quiet && "bg-bg-0/40",
@@ -171,9 +184,9 @@ export function StepStream({ steps, className }: StepStreamProps) {
               <span className="font-label text-xs font-semibold uppercase tracking-[0.1em] text-text-dim">{label}</span>
               {body}
             </div>
-          </li>
+          </motion.li>
         );
       })}
-    </ol>
+    </motion.ol>
   );
 }

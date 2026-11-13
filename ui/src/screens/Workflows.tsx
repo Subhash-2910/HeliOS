@@ -116,6 +116,7 @@ export function Workflows() {
                     columns={reportColumns(result.columns, result.rows)}
                     rows={rows}
                     rowKey={(row) => row.key}
+                    motionRows="enter"
                   />
                 </PaneSection>
               ) : (

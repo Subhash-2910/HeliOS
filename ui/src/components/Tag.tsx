@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Swap, textOf } from "@/components/motion/Swap";
 import { chipBase, cn } from "@/lib/utils";
 
 export type TagTone = "neutral" | "gold" | "ember" | "danger" | "ok" | "cyan" | "violet" | "pink";
@@ -17,10 +18,19 @@ const TONE: Record<TagTone, string> = {
 export interface TagProps {
   tone?: TagTone;
   children: ReactNode;
+  /** Pop in on mount (a chip that appears on its own, e.g. Tainted in the top bar). */
+  appear?: boolean;
   className?: string;
 }
 
-/** A plain status chip (trust, status, decision). Text comes from the API. */
-export function Tag({ tone = "neutral", children, className }: TagProps) {
-  return <span className={cn(chipBase, TONE[tone], className)}>{children}</span>;
+/**
+ * A plain status chip (trust, status, decision). Text comes from the API.
+ * A new value or tone (frozen -> executed) cross-fades with a small pop.
+ */
+export function Tag({ tone = "neutral", children, appear = false, className }: TagProps) {
+  return (
+    <Swap swapKey={`${tone}:${textOf(children)}`} appear={appear} className={cn(chipBase, TONE[tone], className)}>
+      {children}
+    </Swap>
+  );
 }

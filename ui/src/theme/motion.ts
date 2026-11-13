@@ -69,12 +69,60 @@ export const DURATION = {
   beamLap: 6000,
   /** Reduced motion: everything becomes a fade of this length. */
   reducedFade: 100,
+
+  // Motion pass: the calm, everyday motion outside the hero moments.
+  /** Base duration: a screen fading and sliding in. */
+  base: 200,
+  /** A screen fading out before the next one comes in (quicker than the enter). */
+  screenOut: 80,
+  /** Lists: delay between rows on first enter (only the first LIST_STAGGER_CAP rows wait). */
+  listStagger: 40,
+  /** Lists: one row fading and sliding in. */
+  listIn: 200,
+  /** Layout: an element sliding to its new place when content around it changes size. */
+  layout: 220,
+  /** Buttons: press scale (CSS, via --dur-press). */
+  press: 100,
+  /** Primary buttons: hover glow and lift (CSS, via --dur-hover). */
+  hover: 150,
+  /** Copy buttons: icon morph to the check and back. */
+  copyMorph: 150,
+  /** Copy buttons: how long the check stays. */
+  copiedHold: 1200,
+  /** Dialogs (command palette): panel fading and scaling in. */
+  dialogIn: 160,
+  /** A banner or panel leaving (fade only). */
+  exit: 120,
 } as const;
 
 export type DurationName = keyof typeof DURATION;
 
+/**
+ * Rejection choreography start times, ms at 1x, from the banner mounting
+ * (§6.2 hero table, in order): slide, shake, REJECTED stamp, then the signed
+ * button drains from violet to danger while "Re-run preview" takes focus.
+ */
+export const REJECT_AT = {
+  slide: 0,
+  shake: DURATION.bannerSlide,
+  stamp: DURATION.bannerSlide + DURATION.shake,
+  colour: DURATION.bannerSlide + DURATION.shake + DURATION.stamp,
+  focus: DURATION.bannerSlide + DURATION.shake + DURATION.stamp,
+} as const;
+
 /** Distance of the rejection shake, px. */
 export const SHAKE_PX = 6;
+
+/** Screen switch: how far the new screen slides up as it fades in, px. */
+export const SCREEN_SLIDE_PX = 8;
+/** Lists: how far a row slides up as it fades in, px. */
+export const LIST_SLIDE_PX = 8;
+/** Lists: rows past this index enter with the last row's delay, so a long list is not slow. */
+export const LIST_STAGGER_CAP = 10;
+/** Buttons: scale while pressed. */
+export const PRESS_SCALE = 0.97;
+/** Chips: scale a chip pops from when it appears or changes value. */
+export const CHIP_POP_FROM = 0.85;
 
 export const EASE = {
   out: [0.16, 1, 0.3, 1],
@@ -93,7 +141,21 @@ export const EASE_CSS = {
 export const SPRING = {
   /** Freeze overlay 0.96 -> 1. */
   freeze: { stiffness: 260, damping: 22 },
+  /** Chips popping in or on a new value: small overshoot, settles in about 200 ms. */
+  chipPop: { stiffness: 520, damping: 26 },
 } as const;
+
+/**
+ * CSS custom properties for the motion that lives in CSS (button press and
+ * hover). tokens.css divides them by --motion-speed, so the lab speed reaches
+ * them too. Set once, from these constants, so CSS has no duration of its own.
+ */
+export function exposeDurationsToCss(root: HTMLElement): void {
+  root.style.setProperty("--dur-press", `${DURATION.press}ms`);
+  root.style.setProperty("--dur-hover", `${DURATION.hover}ms`);
+  root.style.setProperty("--dur-reduced", `${DURATION.reducedFade}ms`);
+  root.style.setProperty("--press-scale", String(PRESS_SCALE));
+}
 
 /** Milliseconds at the current speed. For CSS, NumberFlow and timers. */
 export function ms(duration: number): number {

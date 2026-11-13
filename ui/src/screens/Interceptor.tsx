@@ -1,4 +1,5 @@
 import { Eye } from "@phosphor-icons/react";
+import { motion } from "framer-motion";
 import type { Decision, LinkedImpact } from "@contracts/schemas";
 import { BigNumber } from "@/components/BigNumber";
 import { EmptyState } from "@/components/EmptyState";
@@ -7,6 +8,8 @@ import { RejectionBanner } from "@/components/execution/RejectionBanner";
 import { isHeld } from "@/components/freeze/model";
 import { IndicatorChips } from "@/components/IndicatorChips";
 import { JudgeConsole } from "@/components/interceptor/JudgeConsole";
+import { layoutTransition } from "@/components/motion/list";
+import { useSwapMotion } from "@/components/motion/Swap";
 import { type PlainColumn, PlainTable } from "@/components/PlainTable";
 import { RiskChip } from "@/components/RiskChip";
 import { Facts, Pane, PaneSection, TwoPane } from "@/components/shell/TwoPane";
@@ -15,7 +18,7 @@ import { Tag, type TagTone } from "@/components/Tag";
 import { Button } from "@/components/ui/button";
 import { formatDuration, formatNumber, formatTime, middleTruncate } from "@/lib/format";
 import { PROPOSAL_STATUS_TONE } from "@/lib/status";
-import { type ProposalRecord, useProposalStore } from "@/lib/store";
+import { type ProposalRecord, useMotionSettings, useProposalStore } from "@/lib/store";
 
 const DECISION_TONE: Record<Decision, TagTone> = {
   auto: "neutral",
@@ -63,6 +66,10 @@ function Detail({ record }: { record: ProposalRecord }) {
   const rejected = rejection?.proposal_id === proposal.id ? rejection : null;
   // Still waiting on a human: the freeze overlay is where it is killed, swapped or signed.
   const waiting = execution === null && proposal.status !== "killed" && (isHeld(record) || pending !== null);
+  // When the banner or the result appears above, the report below slides down instead of jumping.
+  const { reduced } = useMotionSettings();
+  const appear = useSwapMotion("fade");
+  const shift = reduced ? {} : { layout: "position" as const, transition: { layout: layoutTransition() } };
 
   return (
     <>
@@ -78,15 +85,15 @@ function Detail({ record }: { record: ProposalRecord }) {
           />
         ) : null}
         {execution ? (
-          <div>
+          <motion.div initial={appear.initial} animate={appear.animate} transition={appear.transition}>
             <ExecutionResult
               executionId={execution.id}
               statementType={report.statement_type}
               targetTable={report.target_table}
             />
-          </div>
+          </motion.div>
         ) : null}
-        <div className="flex flex-col gap-4">
+        <motion.div className="flex flex-col gap-4" {...shift}>
         <div className="flex flex-wrap items-center gap-2">
           <Tag tone={DECISION_TONE[report.decision]}>{report.decision}</Tag>
           <span className="font-display text-lg font-medium">
@@ -118,7 +125,7 @@ function Detail({ record }: { record: ProposalRecord }) {
         {report.indicators.length > 0 ? <IndicatorChips indicators={report.indicators} /> : null}
         <SqlBlock sql={proposal.sql} label="Proposed statement" maxHeight={132} />
         {proposal.rationale ? <p className="m-0 text-sm text-text-dim">{proposal.rationale}</p> : null}
-        </div>
+        </motion.div>
       </div>
 
       {report.reasons.length > 0 ? (
@@ -211,6 +218,7 @@ export function Interceptor() {
               columns={LIST_COLUMNS}
               rows={records}
               rowKey={(record) => record.proposal.id}
+              motionRows="layout"
               selectedKey={active?.proposal.id ?? null}
               onSelect={(record) => setActive(record.proposal.id)}
             />

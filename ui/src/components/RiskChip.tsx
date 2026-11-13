@@ -1,3 +1,4 @@
+import { Swap } from "@/components/motion/Swap";
 import { formatScore } from "@/lib/format";
 import { RISK_BAND_LABEL, RISK_BAND_VAR, RISK_BANDS, riskBand } from "@/lib/risk";
 import { chipBase, cn } from "@/lib/utils";
@@ -11,7 +12,7 @@ export interface RiskChipProps {
 /**
  * Risk score with a three-step sunlight meter (gold, ember, danger). The
  * number of lit steps carries the band, so it reads without colour on a
- * washed-out projector.
+ * washed-out projector. A new score cross-fades with a small pop.
  */
 export function RiskChip({ score, className }: RiskChipProps) {
   const band = riskBand(score);
@@ -19,7 +20,8 @@ export function RiskChip({ score, className }: RiskChipProps) {
   const colour = RISK_BAND_VAR[band];
 
   return (
-    <span
+    <Swap
+      swapKey={formatScore(score)}
       className={cn(chipBase, "bg-bg-1", className)}
       style={{ borderColor: `color-mix(in srgb, ${colour} 55%, transparent)` }}
       aria-label={`Risk ${formatScore(score)}, ${RISK_BAND_LABEL[band]}`}
@@ -40,6 +42,6 @@ export function RiskChip({ score, className }: RiskChipProps) {
           />
         ))}
       </span>
-    </span>
+    </Swap>
   );
 }

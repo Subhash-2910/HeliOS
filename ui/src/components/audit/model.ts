@@ -67,7 +67,7 @@ function toCounts(value: unknown): Record<string, number> {
 export interface AuditExecution {
   id: string;
   proposalId: string | null;
-  /** The session that proposed it; null for a statement typed in directly or when it is not loaded. */
+  /** The session that proposed it; null for the judge console or when it is not loaded. */
   sessionId: string | null;
   rows: Record<string, number>;
   undone: boolean;
@@ -78,7 +78,7 @@ export interface AuditExecution {
 export interface ExecutionSources {
   /** Loaded audit entries (the live source; survives a reload). */
   entries: AuditEntry[];
-  /** Executions from GET /api/executions and the ones this tab saw over REST or the WebSocket. */
+  /** Executions this tab saw over REST or the WebSocket (includes the stub demo). */
   executions: Record<string, Execution>;
   undoneIds: Record<string, true>;
   /** Session per proposal, from the proposals this tab holds. */

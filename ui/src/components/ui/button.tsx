@@ -3,13 +3,18 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ButtonHTMLAttributes, Ref } from "react";
 import { cn } from "@/lib/utils";
 
-/** shadcn/ui Button, restyled to the HeliOS tokens. No grey shadows, no glow by default. */
+/**
+ * shadcn/ui Button, restyled to the HeliOS tokens. No grey shadows. Every
+ * button scales to 0.97 while pressed (`motion-press`); primary buttons also
+ * lift with the brand glow on hover (`motion-glow`, the one glow allowed
+ * outside the hero moments). Both live in theme/tokens.css.
+ */
 export const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-chip border font-sans font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:shrink-0",
+  "motion-press inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-chip border font-sans font-semibold disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        primary: "border-sun-gold bg-sun-gold text-bg-0 hover:bg-sun-gold/90",
+        primary: "motion-glow border-sun-gold bg-sun-gold text-bg-0 hover:bg-sun-gold/90",
         secondary: "border-line bg-bg-2 text-text hover:border-text-dim/60",
         ghost: "border-transparent bg-transparent text-text-dim hover:bg-bg-2 hover:text-text",
         danger: "border-danger/60 bg-danger/10 text-danger hover:bg-danger/20",

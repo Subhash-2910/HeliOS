@@ -5,6 +5,7 @@ import type { Execution } from "@contracts/schemas";
 import { BigNumber } from "@/components/BigNumber";
 import { ErrorState } from "@/components/ErrorState";
 import { UndoFailureNote } from "@/components/execution/UndoFailureNote";
+import { Swap } from "@/components/motion/Swap";
 import { Stamp } from "@/components/Stamp";
 import { Button } from "@/components/ui/button";
 import { formatDuration, formatNumber, middleTruncate } from "@/lib/format";
@@ -45,7 +46,8 @@ export interface ExecutionResultCardProps {
 /**
  * What an approved action did, with Undo (§6.2 Undo restore). After the undo:
  * the card flashes ok, the counters roll back with the top bar, and the
- * RESTORED stamp lands once they settle.
+ * RESTORED stamp lands once they settle. Committed -> undone cross-fades the
+ * card's border and wash, the Undo button into the stamp, and the status line.
  */
 export function ExecutionResultCard({
   execution,
@@ -93,12 +95,22 @@ export function ExecutionResultCard({
   return (
     <section
       aria-label="Execution result"
-      className={cn(
-        "relative flex flex-col gap-3 overflow-hidden rounded-card border px-4 py-3 transition-colors",
-        undone ? "border-ok/40 bg-ok/5" : "border-line bg-bg-2",
-        className,
-      )}
+      // The 1 px border is drawn by the two layers below (padding + 1 px keeps the layout).
+      className={cn("relative flex flex-col gap-3 overflow-hidden rounded-card px-[17px] py-[13px]", className)}
     >
+      {(["committed", "undone"] as const).map((look) => (
+        <motion.div
+          key={look}
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-0 rounded-[inherit] border",
+            look === "undone" ? "border-ok/40 bg-ok/5" : "border-line bg-bg-2",
+          )}
+          initial={false}
+          animate={{ opacity: (look === "undone") === undone ? 1 : 0 }}
+          transition={{ duration: secs(reduced ? DURATION.reducedFade : DURATION.colourShift), ease: EASE.out }}
+        />
+      ))}
       {justRestored && !reduced ? (
         <motion.div
           aria-hidden="true"
@@ -127,41 +139,45 @@ export function ExecutionResultCard({
         />
 
         <div className="ml-auto flex shrink-0 items-center gap-3">
-          {undone ? (
-            <Stamp
-              kind="RESTORED"
-              // Lands once the counters have rolled back.
-              delay={justRestored ? DURATION.numberReveal : 0}
-              animate={justRestored}
-            />
-          ) : (
-            <Button variant="secondary" size="lg" onClick={onUndo} disabled={undoing}>
-              {undoing ? (
-                <CircleNotch size={18} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <ArrowCounterClockwise size={18} weight="bold" aria-hidden="true" />
-              )}
-              Undo
-            </Button>
-          )}
+          {/* The Undo button fades out; the stamp is already there, landing once the counters settle. */}
+          <Swap swapKey={undone ? "undone" : "committed"} variant="fade" className="inline-flex">
+            {undone ? (
+              <Stamp
+                kind="RESTORED"
+                // Lands once the counters have rolled back.
+                delay={justRestored ? DURATION.numberReveal : 0}
+                animate={justRestored}
+              />
+            ) : (
+              <Button variant="secondary" size="lg" onClick={onUndo} disabled={undoing}>
+                {undoing ? (
+                  <CircleNotch size={18} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <ArrowCounterClockwise size={18} weight="bold" aria-hidden="true" />
+                )}
+                Undo
+              </Button>
+            )}
+          </Swap>
         </div>
       </div>
 
       <p className="relative m-0 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-text-dim">
-        <span className="inline-flex items-center gap-1.5">
+        <Swap swapKey={undone ? "undone" : "committed"} variant="fade" className="inline-flex items-center gap-1.5">
           <CheckCircle size={14} weight="fill" className={undone ? "text-ok" : "text-text-dim"} aria-hidden="true" />
           {undone
             ? "Undone"
             : `Committed${execution.duration_ms !== null ? ` in ${formatDuration(execution.duration_ms)}` : ""}`}
-        </span>
+        </Swap>
         {others.map(([name, value]) => (
           <span key={name} className="tabular-nums">
             {name} {formatNumber(value)}
           </span>
         ))}
         {signature ? (
-          <span className="inline-flex items-center gap-1.5 text-violet" title={signature}>
-            <Signature size={14} weight="bold" aria-hidden="true" />
+          // Violet marks the signature on the icon; the text stays readable on bg-2 (violet is 4.35:1 there).
+          <span className="inline-flex items-center gap-1.5 text-text" title={signature}>
+            <Signature size={14} weight="bold" className="text-violet" aria-hidden="true" />
             signed {middleTruncate(signature)}
           </span>
         ) : null}
