@@ -15,6 +15,10 @@ Usage: python helios.py <command>
   smoke   End-to-end demo path (pytest api/tests/e2e)
   suite   Attack suite from fixtures/attack_suite.json
   doctor  Check this laptop is ready to code on and to demo from (changes nothing)
+  hook-install <dir> [--api-url URL]
+          Send every Claude Code tool call in <dir> through HeliOS (<dir>/.claude/settings.json)
+  hook-uninstall <dir>
+          Remove the HeliOS hook from <dir>/.claude/settings.json
 
 Pieces that do not exist yet (API, UI, seed scripts) are skipped with a
 message, so the runner works from day one.
@@ -555,6 +559,44 @@ def cmd_doctor() -> None:
     sys.exit(1 if fails else 0)
 
 
+def _hook_installer():
+    """Load api/app/connectors/install.py by path (stdlib only; no venv needed)."""
+    import importlib.util
+
+    path = API_DIR / "app" / "connectors" / "install.py"
+    spec = importlib.util.spec_from_file_location("helios_hook_install", path)
+    assert spec and spec.loader, f"cannot load {path}"
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def cmd_hook(action: str, args: list[str]) -> None:
+    """hook-install <dir> [--api-url URL] | hook-uninstall <dir>"""
+    usage = "usage: python helios.py hook-install <dir> [--api-url URL] | hook-uninstall <dir>"
+    if not args or args[0].startswith("--"):
+        print(usage)
+        sys.exit(2)
+    project, rest = Path(args[0]).resolve(), args[1:]
+    api_url = None
+    if action == "install" and rest[:1] == ["--api-url"] and len(rest) == 2:
+        api_url = rest[1]
+    elif rest:
+        print(usage)
+        sys.exit(2)
+    inst = _hook_installer()
+    try:
+        if action == "install":
+            path = inst.install(project, python=sys.executable, api_url=api_url)
+            log(f"HeliOS hook installed in {path} (PreToolUse and PostToolUse, all tools)")
+        elif inst.uninstall(project):
+            log(f"HeliOS hook removed from {project / '.claude' / 'settings.json'}")
+        else:
+            log(f"no HeliOS hook found in {project}")
+    except inst.InstallError as e:
+        fail(str(e))
+
+
 COMMANDS = {
     "up": cmd_up, "down": cmd_down, "reset": cmd_reset, "seed": cmd_seed,
     "test": cmd_test, "smoke": cmd_smoke, "suite": cmd_suite, "doctor": cmd_doctor,
@@ -565,6 +607,8 @@ def main() -> None:
     name, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if name == "gate":
         handler = lambda: cmd_gate(args)  # noqa: E731
+    elif name in ("hook-install", "hook-uninstall"):
+        handler = lambda: cmd_hook(name.removeprefix("hook-"), args)  # noqa: E731
     elif name == "up" and args == ["--stage"]:
         handler = lambda: cmd_up(stage=True)  # noqa: E731
     elif name in COMMANDS and not args:
