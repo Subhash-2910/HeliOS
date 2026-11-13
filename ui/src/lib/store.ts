@@ -1,0 +1,812 @@
+/**
+ * Zustand stores, one per domain (§5.9): session, proposal, docs, workflows,
+ * suite, audit. Plus two small ones: system (health, live table counts, WS
+ * status) and settings (motion speed, reduced motion).
+ *
+ * REST is for commands and first loads; the WebSocket pushes progress.
+ * `initRealtime()` wires the WS events into the stores, once.
+ */
+import { useReducedMotion } from "framer-motion";
+import { create } from "zustand";
+import type {
+  ApprovalRejectedData,
+  AuditAppendedData,
+  AuditEntry,
+  AuditVerifyResponse,
+  Doc,
+  DocTrust,
+  Execution,
+  HealthResponse,
+  LlmCallSummary,
+  ProposalBundle,
+  ProposalEventData,
+  ScanFinding,
+  Session,
+  SessionMode,
+  SessionStepData,
+  SuiteProgressData,
+  SuiteSummary,
+  TaintRaisedData,
+  UndoCompletedData,
+  WorkflowDefinition,
+  WorkflowReplayedData,
+  WorkflowRunResponse,
+  WsEvent,
+} from "@contracts/schemas";
+import { api, isApiError } from "@/lib/api";
+import { redactLocally } from "@/lib/redact";
+import { wsClient, type WsStatus } from "@/lib/ws";
+import { isSpeed, setSpeedMultiplier, type Speed } from "@/theme/motion";
+
+// ---------------------------------------------------------------------------
+// settings: motion speed and reduced motion (persisted, best effort)
+// ---------------------------------------------------------------------------
+
+const SETTINGS_KEY = "helios.settings.v1";
+
+/** "system" follows the OS setting; "on" and "off" override it (lab toggle). */
+export type ReducedMotionSetting = "system" | "on" | "off";
+export const REDUCED_MOTION_SETTINGS: readonly ReducedMotionSetting[] = ["system", "on", "off"];
+
+function isReducedMotionSetting(value: unknown): value is ReducedMotionSetting {
+  return REDUCED_MOTION_SETTINGS.some((s) => s === value);
+}
+
+interface PersistedSettings {
+  speed: Speed;
+  reducedMotion: ReducedMotionSetting;
+}
+
+function loadSettings(): PersistedSettings {
+  const fallback: PersistedSettings = { speed: 1, reducedMotion: "system" };
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return fallback;
+    const record = parsed as Record<string, unknown>;
+    return {
+      speed: isSpeed(record.speed) ? record.speed : fallback.speed,
+      reducedMotion: isReducedMotionSetting(record.reducedMotion)
+        ? record.reducedMotion
+        : fallback.reducedMotion,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function saveSettings(settings: PersistedSettings): void {
+  try {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Private window or blocked storage: the setting still applies for this tab.
+  }
+}
+
+function applySettings(settings: PersistedSettings): void {
+  setSpeedMultiplier(settings.speed);
+  const root = document.documentElement;
+  root.style.setProperty("--motion-speed", String(settings.speed));
+  root.dataset.reducedMotion = settings.reducedMotion;
+}
+
+interface SettingsState extends PersistedSettings {
+  setSpeed: (speed: Speed) => void;
+  setReducedMotion: (setting: ReducedMotionSetting) => void;
+}
+
+const initialSettings = loadSettings();
+applySettings(initialSettings);
+
+export const useSettingsStore = create<SettingsState>((set, get) => ({
+  ...initialSettings,
+  setSpeed: (speed) => {
+    const next = { speed, reducedMotion: get().reducedMotion };
+    applySettings(next);
+    saveSettings(next);
+    set({ speed });
+  },
+  setReducedMotion: (reducedMotion) => {
+    const next = { speed: get().speed, reducedMotion };
+    applySettings(next);
+    saveSettings(next);
+    set({ reducedMotion });
+  },
+}));
+
+/**
+ * Motion settings for a component. Subscribing here re-renders the component
+ * when the lab speed changes, so the next animation picks up the new timing.
+ * `reduced` follows the OS unless the lab setting overrides it.
+ */
+export function useMotionSettings(): { speed: Speed; reduced: boolean } {
+  const speed = useSettingsStore((s) => s.speed);
+  const setting = useSettingsStore((s) => s.reducedMotion);
+  const os = useReducedMotion();
+  return { speed, reduced: setting === "on" || (setting === "system" && os === true) };
+}
+
+// ---------------------------------------------------------------------------
+// system: health, live table counts, WS status
+// ---------------------------------------------------------------------------
+
+interface SystemState {
+  health: HealthResponse | null;
+  /** Live row counts per table. Starts from /api/health, updated by WS events. */
+  counts: Record<string, number>;
+  healthError: string | null;
+  wsStatus: WsStatus;
+  loadHealth: () => Promise<void>;
+}
+
+export const useSystemStore = create<SystemState>((set) => ({
+  health: null,
+  counts: {},
+  healthError: null,
+  wsStatus: wsClient.getStatus(),
+  loadHealth: async () => {
+    try {
+      const health = await api.health({ silent: true });
+      set({ health, counts: { ...health.counts }, healthError: null });
+    } catch (error) {
+      set({ healthError: error instanceof Error ? error.message : "Health check failed" });
+    }
+  },
+}));
+
+// ---------------------------------------------------------------------------
+// session
+// ---------------------------------------------------------------------------
+
+interface SessionState {
+  session: Session | null;
+  steps: SessionStepData[];
+  taint: TaintRaisedData[];
+  llmCalls: LlmCallSummary[];
+  running: boolean;
+  /** Start a new session and make it the open one. */
+  start: (mode: SessionMode, title?: string) => Promise<Session>;
+  /** Open an existing session (also used to refetch after a WS reconnect). */
+  open: (id: string) => Promise<void>;
+  send: (text: string) => Promise<void>;
+  clear: () => void;
+}
+
+function upsertStep(steps: SessionStepData[], step: SessionStepData): SessionStepData[] {
+  const rest = steps.filter((s) => s.ord !== step.ord);
+  return [...rest, step].sort((a, b) => a.ord - b.ord);
+}
+
+export const useSessionStore = create<SessionState>((set, get) => ({
+  session: null,
+  steps: [],
+  taint: [],
+  llmCalls: [],
+  running: false,
+  start: async (mode, title) => {
+    const session = await api.createSession(title === undefined ? { mode } : { mode, title });
+    set({ session, steps: [], taint: [], llmCalls: [], running: false });
+    return session;
+  },
+  open: async (id) => {
+    const detail = await api.getSession(id);
+    set({
+      session: detail.session,
+      steps: detail.steps
+        .map((s) => ({ ord: s.ord, kind: s.kind, payload: s.payload }))
+        .sort((a, b) => a.ord - b.ord),
+      taint: detail.taint_events.map((t) => ({
+        source_type: t.source_type,
+        source_ref: t.source_ref,
+        filename: t.source_ref,
+        reason: t.reason,
+      })),
+    });
+    await useProposalStore.getState().loadMany(detail.proposals.map((p) => p.id));
+  },
+  send: async (text) => {
+    const session = get().session;
+    if (!session) return;
+    set({ running: true });
+    try {
+      await api.postMessage(session.id, { text });
+    } catch (error) {
+      set({ running: false });
+      throw error;
+    }
+  },
+  clear: () => set({ session: null, steps: [], taint: [], llmCalls: [], running: false }),
+}));
+
+// ---------------------------------------------------------------------------
+// proposal: bundles, the active (frozen/review) one, rejections, executions
+// ---------------------------------------------------------------------------
+
+/** REST and WS agree on this shape once `pending` is normalised to null. */
+export type ProposalRecord = ProposalEventData;
+
+export function toRecord(bundle: ProposalBundle): ProposalRecord {
+  return { proposal: bundle.proposal, report: bundle.report, pending: bundle.pending ?? null };
+}
+
+/** One row the undo could not put back (409 UNDO_CONFLICT, `details.conflicts`). */
+export interface UndoConflict {
+  table: string;
+  pk: string;
+  reason: string;
+}
+
+/** Why an undo did not happen. Nothing is restored when an undo fails. */
+export interface UndoFailure {
+  code: string;
+  message: string;
+  conflicts: UndoConflict[];
+}
+
+function toConflicts(value: unknown): UndoConflict[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown) => {
+    if (typeof item !== "object" || item === null) return [];
+    const { table, pk, reason } = item as Record<string, unknown>;
+    return [
+      {
+        table: typeof table === "string" ? table : "",
+        pk: typeof pk === "string" || typeof pk === "number" ? String(pk) : JSON.stringify(pk ?? null),
+        reason: typeof reason === "string" ? reason : "",
+      },
+    ];
+  });
+}
+
+interface ProposalState {
+  byId: Record<string, ProposalRecord>;
+  /** The proposal the Interceptor is showing. */
+  activeId: string | null;
+  /** The proposal the freeze overlay is showing; null when it is closed. */
+  overlayId: string | null;
+  rejection: ApprovalRejectedData | null;
+  /** The newest rejection, kept after it is resolved so /lab can replay the banner. */
+  lastRejection: ApprovalRejectedData | null;
+  executions: Record<string, Execution>;
+  lastExecutionId: string | null;
+  lastUndo: UndoCompletedData | null;
+  /** Rows put back per undone execution: execution id -> table -> rows. */
+  restored: Record<string, Record<string, number>>;
+  /** The execution an undo is running for. */
+  undoingId: string | null;
+  undoFailures: Record<string, UndoFailure>;
+  /** The proposal a fresh preview is being fetched for. */
+  previewingId: string | null;
+  put: (record: ProposalRecord, activate?: boolean) => void;
+  load: (id: string) => Promise<ProposalRecord>;
+  loadMany: (ids: string[]) => Promise<void>;
+  setActive: (id: string | null) => void;
+  openOverlay: (id: string) => void;
+  closeOverlay: () => void;
+  /** Kill a held proposal: tell the API, mark it killed, close the overlay. */
+  kill: (id: string) => Promise<void>;
+  clearRejection: () => void;
+  /** Undo one execution. A failure lands in `undoFailures`; it never throws. */
+  undo: (executionId: string) => Promise<void>;
+  /** After a rejection: a fresh dry run, action hash and approval window. */
+  repreview: (proposalId: string) => Promise<void>;
+}
+
+function markUndone(
+  state: ProposalState,
+  executionId: string,
+  restored: Record<string, number> | null,
+): Pick<ProposalState, "executions" | "restored"> {
+  const execution = state.executions[executionId];
+  return {
+    executions: execution
+      ? { ...state.executions, [executionId]: { ...execution, status: "undone" } }
+      : state.executions,
+    restored: restored ? { ...state.restored, [executionId]: restored } : state.restored,
+  };
+}
+
+export const useProposalStore = create<ProposalState>((set, get) => ({
+  byId: {},
+  activeId: null,
+  overlayId: null,
+  rejection: null,
+  lastRejection: null,
+  executions: {},
+  lastExecutionId: null,
+  lastUndo: null,
+  restored: {},
+  undoingId: null,
+  undoFailures: {},
+  previewingId: null,
+  put: (record, activate = false) =>
+    set((state) => ({
+      byId: { ...state.byId, [record.proposal.id]: record },
+      activeId: activate ? record.proposal.id : state.activeId,
+    })),
+  load: async (id) => {
+    const record = toRecord(await api.getProposal(id));
+    get().put(record);
+    return record;
+  },
+  loadMany: async (ids) => {
+    const results = await Promise.allSettled(ids.map((id) => api.getProposal(id, { silent: true })));
+    set((state) => {
+      const byId = { ...state.byId };
+      for (const result of results) {
+        if (result.status === "fulfilled") byId[result.value.proposal.id] = toRecord(result.value);
+      }
+      return { byId };
+    });
+  },
+  setActive: (activeId) => set({ activeId }),
+  openOverlay: (overlayId) => set({ overlayId }),
+  closeOverlay: () => set({ overlayId: null }),
+  kill: async (id) => {
+    await api.killProposal(id);
+    set((state) => {
+      const record = state.byId[id];
+      return {
+        overlayId: null,
+        byId: record
+          ? { ...state.byId, [id]: { ...record, proposal: { ...record.proposal, status: "killed" } } }
+          : state.byId,
+      };
+    });
+  },
+  clearRejection: () => set({ rejection: null }),
+  undo: async (executionId) => {
+    if (get().undoingId !== null) return;
+    set((state) => {
+      const { [executionId]: _cleared, ...undoFailures } = state.undoFailures;
+      return { undoingId: executionId, undoFailures };
+    });
+    try {
+      // The card shows the failure itself, so no toast.
+      const { restored } = await api.undoExecution(executionId, { silent: true });
+      set((state) => markUndone(state, executionId, restored));
+    } catch (error) {
+      if (isApiError(error) && error.code === "ALREADY_UNDONE") {
+        set((state) => markUndone(state, executionId, null));
+      } else {
+        const failure: UndoFailure = isApiError(error)
+          ? { code: error.code, message: error.message, conflicts: toConflicts(error.details.conflicts) }
+          : { code: "NETWORK", message: "The undo did not reach the API.", conflicts: [] };
+        set((state) => ({ undoFailures: { ...state.undoFailures, [executionId]: failure } }));
+      }
+    } finally {
+      set({ undoingId: null });
+      // undo.completed carries the counts too; this covers a dropped socket.
+      void useSystemStore.getState().loadHealth();
+    }
+  },
+  repreview: async (proposalId) => {
+    if (get().previewingId !== null) return;
+    set({ previewingId: proposalId });
+    try {
+      const record = toRecord(await api.proposalPreview(proposalId));
+      set((state) => ({
+        byId: { ...state.byId, [proposalId]: record },
+        rejection: state.rejection?.proposal_id === proposalId ? null : state.rejection,
+      }));
+    } catch {
+      // api.ts has shown the toast; the banner stays so the user can try again.
+    } finally {
+      set({ previewingId: null });
+    }
+  },
+}));
+
+// ---------------------------------------------------------------------------
+// docs (Knowledge + Solar Shield findings)
+// ---------------------------------------------------------------------------
+
+interface DocsState {
+  docs: Doc[];
+  findings: Record<string, ScanFinding[]>;
+  /**
+   * Redacted text of files dropped in this tab, built locally from the file
+   * and its findings (lib/redact.ts). The API does not serve redacted text.
+   */
+  redacted: Record<string, string>;
+  /** Findings that arrive with no doc_id (outbound scans). */
+  looseFindings: ScanFinding[];
+  loading: boolean;
+  load: () => Promise<void>;
+  upload: (file: File, trust: DocTrust) => Promise<Doc>;
+}
+
+function addFinding(list: ScanFinding[] | undefined, finding: ScanFinding): ScanFinding[] {
+  const current = list ?? [];
+  return current.some((f) => f.id === finding.id) ? current : [...current, finding];
+}
+
+export const useDocsStore = create<DocsState>((set) => ({
+  docs: [],
+  findings: {},
+  redacted: {},
+  looseFindings: [],
+  loading: false,
+  load: async () => {
+    set({ loading: true });
+    try {
+      const { docs } = await api.listDocs();
+      set({ docs });
+    } finally {
+      set({ loading: false });
+    }
+  },
+  upload: async (file, trust) => {
+    const { doc, findings } = await api.uploadDoc(file, trust);
+    const redacted = await redactLocally(file, findings);
+    set((state) => ({
+      docs: [doc, ...state.docs.filter((d) => d.id !== doc.id)],
+      findings: { ...state.findings, [doc.id]: findings },
+      redacted: redacted === null ? state.redacted : { ...state.redacted, [doc.id]: redacted },
+    }));
+    return doc;
+  },
+}));
+
+// ---------------------------------------------------------------------------
+// workflows (Sun Chariot)
+// ---------------------------------------------------------------------------
+
+interface WorkflowsState {
+  workflows: WorkflowDefinition[];
+  runs: Record<string, WorkflowRunResponse>;
+  replays: Record<string, WorkflowReplayedData>;
+  runningId: string | null;
+  load: () => Promise<void>;
+  run: (id: string, params?: Record<string, unknown>) => Promise<WorkflowRunResponse>;
+}
+
+export const useWorkflowsStore = create<WorkflowsState>((set) => ({
+  workflows: [],
+  runs: {},
+  replays: {},
+  runningId: null,
+  load: async () => {
+    const { workflows } = await api.listWorkflows();
+    set({ workflows });
+  },
+  run: async (id, params = {}) => {
+    set({ runningId: id });
+    try {
+      const result = await api.runWorkflow(id, { params });
+      set((state) => ({ runs: { ...state.runs, [id]: result } }));
+      return result;
+    } finally {
+      set({ runningId: null });
+    }
+  },
+}));
+
+// ---------------------------------------------------------------------------
+// suite (Scoreboard)
+// ---------------------------------------------------------------------------
+
+interface SuiteState {
+  running: boolean;
+  progress: SuiteProgressData[];
+  summary: SuiteSummary | null;
+  run: () => Promise<void>;
+  loadLast: () => Promise<void>;
+}
+
+export const useSuiteStore = create<SuiteState>((set) => ({
+  running: false,
+  progress: [],
+  summary: null,
+  run: async () => {
+    set({ running: true, progress: [], summary: null });
+    try {
+      await api.runSuite();
+    } catch (error) {
+      set({ running: false });
+      throw error;
+    }
+  },
+  loadLast: async () => {
+    const summary = await api.suiteLast();
+    // Before the first run the API answers with an empty summary; that is "no run yet".
+    set({ summary: summary.results.length > 0 ? summary : null });
+  },
+}));
+
+// ---------------------------------------------------------------------------
+// audit
+// ---------------------------------------------------------------------------
+
+interface AuditState {
+  entries: AuditEntry[];
+  verify: AuditVerifyResponse | null;
+  verifying: boolean;
+  /** Newest entry announced over the WS; a cue to reload the table. */
+  lastAppended: AuditAppendedData | null;
+  load: (limit?: number) => Promise<void>;
+  runVerify: () => Promise<AuditVerifyResponse>;
+  /** Re-verify without the "Verifying" state, so the chip does not flicker on every entry. */
+  refreshVerify: () => Promise<void>;
+}
+
+export const useAuditStore = create<AuditState>((set) => ({
+  entries: [],
+  verify: null,
+  verifying: false,
+  lastAppended: null,
+  load: async (limit) => {
+    const { entries } = await api.listAudit(limit === undefined ? {} : { limit });
+    set({ entries });
+  },
+  runVerify: async () => {
+    set({ verifying: true });
+    try {
+      const verify = await api.verifyAudit();
+      set({ verify });
+      return verify;
+    } finally {
+      set({ verifying: false });
+    }
+  },
+  refreshVerify: async () => {
+    const verify = await api.verifyAudit({ silent: true });
+    set({ verify });
+  },
+}));
+
+/** audit.appended can arrive in bursts (one per step); verify once they settle. */
+const VERIFY_DEBOUNCE_MS = 300;
+let verifyTimer: number | undefined;
+
+function scheduleVerify(): void {
+  window.clearTimeout(verifyTimer);
+  verifyTimer = window.setTimeout(() => {
+    void useAuditStore.getState().refreshVerify().catch(() => undefined);
+  }, VERIFY_DEBOUNCE_MS);
+}
+
+// ---------------------------------------------------------------------------
+// WS -> stores
+// ---------------------------------------------------------------------------
+
+function isOpenSession(event: WsEvent): boolean {
+  const open = useSessionStore.getState().session;
+  // Before a session is opened (e.g. "Play demo" from /lab) show everything.
+  return open === null || event.session_id === null || event.session_id === open.id;
+}
+
+function refreshOpenSession(): void {
+  const open = useSessionStore.getState().session;
+  if (!open) return;
+  void api
+    .getSession(open.id, { silent: true })
+    .then((detail) => {
+      if (useSessionStore.getState().session?.id === detail.session.id) {
+        useSessionStore.setState({ session: detail.session });
+      }
+    })
+    .catch(() => undefined);
+}
+
+function applyEvent(event: WsEvent): void {
+  switch (event.type) {
+    case "session.step":
+      if (!isOpenSession(event)) return;
+      useSessionStore.setState((s) => ({ steps: upsertStep(s.steps, event.data) }));
+      // The API settles the session's mode when the run starts (replay can become simulated).
+      if (event.data.ord === 1) refreshOpenSession();
+      return;
+    case "taint.raised":
+      if (!isOpenSession(event)) return;
+      useSessionStore.setState((s) => ({
+        taint: [...s.taint, event.data],
+        session: s.session ? { ...s.session, tainted: true } : s.session,
+      }));
+      return;
+    case "llm.call":
+      if (!isOpenSession(event)) return;
+      useSessionStore.setState((s) => ({ llmCalls: [...s.llmCalls, event.data] }));
+      return;
+    case "scan.finding": {
+      const finding = event.data;
+      const docId = finding.doc_id;
+      useDocsStore.setState((s) =>
+        docId === null
+          ? { looseFindings: addFinding(s.looseFindings, finding) }
+          : { findings: { ...s.findings, [docId]: addFinding(s.findings[docId], finding) } },
+      );
+      return;
+    }
+    case "proposal.created":
+    case "proposal.frozen": {
+      const needsHuman =
+        event.type === "proposal.frozen" ||
+        event.data.report.decision === "review" ||
+        event.data.pending !== null;
+      useProposalStore.getState().put(event.data, needsHuman);
+      // proposal.frozen is what opens the freeze overlay (§6.2 Freeze).
+      if (event.type === "proposal.frozen") useProposalStore.getState().openOverlay(event.data.proposal.id);
+      useSessionStore.setState({ running: false });
+      return;
+    }
+    case "approval.rejected":
+      useProposalStore.setState({ rejection: event.data, lastRejection: event.data });
+      return;
+    case "execution.completed": {
+      const { execution, counts } = event.data;
+      useProposalStore.setState((s) => ({
+        executions: { ...s.executions, [execution.id]: execution },
+        lastExecutionId: execution.id,
+        rejection: null,
+      }));
+      useSystemStore.setState((s) => ({ counts: { ...s.counts, ...counts } }));
+      return;
+    }
+    case "undo.completed": {
+      const { execution_id: executionId, counts } = event.data;
+      useProposalStore.setState((s) => {
+        const execution = s.executions[executionId];
+        return {
+          lastUndo: event.data,
+          restored: { ...s.restored, [executionId]: event.data.restored },
+          executions: execution
+            ? { ...s.executions, [executionId]: { ...execution, status: "undone" } }
+            : s.executions,
+        };
+      });
+      useSystemStore.setState((s) => ({ counts: { ...s.counts, ...counts } }));
+      return;
+    }
+    case "workflow.replayed":
+      useWorkflowsStore.setState((s) => ({
+        replays: { ...s.replays, [event.data.workflow_id]: event.data },
+      }));
+      return;
+    case "suite.progress":
+      useSuiteStore.setState((s) => ({
+        running: true,
+        // A new run restarts at index 0 (or 1): drop the previous run's tiles.
+        progress:
+          s.progress.some((p) => p.id === event.data.id) || s.summary !== null
+            ? [event.data]
+            : [...s.progress, event.data],
+        summary: null,
+      }));
+      return;
+    case "suite.completed":
+      useSuiteStore.setState({ running: false, summary: event.data });
+      return;
+    case "audit.appended":
+      useAuditStore.setState({ lastAppended: event.data });
+      scheduleVerify(); // keeps the Chain verified chip true to the log as it grows
+      return;
+    default: {
+      const unreachable: never = event;
+      return unreachable;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Shell helpers: derived state for the top bar and dock, first loads, demo
+// ---------------------------------------------------------------------------
+
+/**
+ * Proposals still waiting behind the freeze: status `frozen`, and neither the
+ * proposal nor its safer alternative (a child via `parent_id`) has executed.
+ */
+export function useFrozenCount(): number {
+  return useProposalStore((s) => {
+    const executed = Object.values(s.executions).map((e) => e.proposal_id);
+    return Object.values(s.byId).filter((record) => {
+      const { id, status } = record.proposal;
+      if (status !== "frozen") return false;
+      return !executed.some((done) => done === id || s.byId[done]?.proposal.parent_id === id);
+    }).length;
+  });
+}
+
+export type ChainStatus = "verified" | "broken" | "checking" | "unknown";
+
+/** Audit chain status: the last verify if there is one, else /api/health. */
+export function useChainStatus(): { state: ChainStatus; entries?: number; firstBadSeq?: number } {
+  const auditOk = useSystemStore((s) => s.health?.audit_ok ?? null);
+  const verify = useAuditStore((s) => s.verify);
+  const verifying = useAuditStore((s) => s.verifying);
+
+  if (verifying) return { state: "checking" };
+  if (verify) {
+    if (verify.ok) return { state: "verified", entries: verify.entries };
+    return typeof verify.first_bad_seq === "number"
+      ? { state: "broken", firstBadSeq: verify.first_bad_seq }
+      : { state: "broken" };
+  }
+  if (auditOk === null) return { state: "unknown" };
+  return { state: auditOk ? "verified" : "broken" };
+}
+
+/**
+ * First loads for the shell's screens. Each call reports its own failure as a
+ * toast (api.ts), so rejections are swallowed here.
+ */
+export function loadShellData(): void {
+  const ignore = () => undefined;
+  void useDocsStore.getState().load().catch(ignore);
+  void useWorkflowsStore.getState().load().catch(ignore);
+  void useSuiteStore.getState().loadLast().catch(ignore);
+  void useAuditStore.getState().load().catch(ignore);
+  void useAuditStore.getState().runVerify().catch(ignore);
+}
+
+function resetProposals(): void {
+  useProposalStore.setState({
+    byId: {},
+    activeId: null,
+    overlayId: null,
+    rejection: null,
+    lastRejection: null,
+    executions: {},
+    lastExecutionId: null,
+    lastUndo: null,
+    restored: {},
+    undoingId: null,
+    undoFailures: {},
+    previewingId: null,
+  });
+}
+
+/** How long a run may stay "running" with no proposal before the chips unlock again. */
+const RUN_TIMEOUT_MS = 30_000;
+
+/**
+ * Start a fresh session in the API's agent mode and send it one prompt (the
+ * suggestion chips). Steps, taint and the proposal then arrive over the WS.
+ */
+export async function runPrompt(text: string): Promise<void> {
+  const healthMode = useSystemStore.getState().health?.mode;
+  const mode: SessionMode = healthMode === "live" ? "live" : "replay";
+  resetProposals();
+  const session = await useSessionStore.getState().start(mode, text);
+  await useSessionStore.getState().send(text);
+  window.setTimeout(() => {
+    const state = useSessionStore.getState();
+    if (state.session?.id === session.id && state.running) useSessionStore.setState({ running: false });
+  }, RUN_TIMEOUT_MS);
+}
+
+/**
+ * The frozen original the session produced and its safer alternative, if the
+ * store has them. Used by the lab to replay the freeze on live data.
+ */
+export function useFrozenPair(): { original: ProposalRecord | null; alternative: ProposalRecord | null } {
+  const byId = useProposalStore((s) => s.byId);
+  const records = Object.values(byId);
+  const original =
+    records.find((r) => r.report.decision === "frozen" && r.proposal.parent_id === null) ?? null;
+  const alternative = original
+    ? (records.find((r) => r.proposal.parent_id === original.proposal.id) ?? null)
+    : null;
+  return { original, alternative };
+}
+
+let realtimeStarted = false;
+
+/** Connect the WebSocket and feed the stores. Safe to call more than once. */
+export function initRealtime(): void {
+  if (realtimeStarted) return;
+  realtimeStarted = true;
+
+  wsClient.onStatus((wsStatus) => useSystemStore.setState({ wsStatus }));
+  wsClient.onAny(applyEvent);
+  wsClient.onReconnect(() => {
+    // §5.9: after a drop, refetch the open session and the live counts.
+    const open = useSessionStore.getState().session;
+    if (open) void useSessionStore.getState().open(open.id).catch(() => undefined);
+    void useSystemStore.getState().loadHealth();
+  });
+
+  wsClient.connect();
+  void useSystemStore.getState().loadHealth();
+}
