@@ -53,7 +53,7 @@ function DockLink({ screen, badge = 0 }: { screen: ScreenLink; badge?: number })
   );
 }
 
-/** Left dock: the five demo screens, then Inspector and Audit below a divider. */
+/** Left dock: the safety-layer screens, then Policy and Audit below a divider. */
 export function Dock() {
   const frozen = useFrozenCount();
 

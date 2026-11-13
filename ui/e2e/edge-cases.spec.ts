@@ -1,9 +1,9 @@
 /**
- * §5.9 edge cases, at 1280x720 against the mocked API: the WebSocket drops in
- * the middle of a run, and an API error reaches the screen with its code.
+ * §5.9 edge cases, at 1280x720 against the mocked API: the WebSocket drops
+ * while the feed is open, and an API error reaches the screen with its code.
  */
 import { expect, test } from "@playwright/test";
-import { MockApi, story } from "./mockApi";
+import { gateAction, gateStory, MockApi } from "./mockApi";
 
 test.describe("edge cases at 1280x720", () => {
   let mock: MockApi;
@@ -13,34 +13,36 @@ test.describe("edge cases at 1280x720", () => {
     await mock.install(page);
   });
 
-  test("a WebSocket drop mid-run is recovered by the refetch", async ({ page }) => {
-    await page.goto("/agent");
+  test("a WebSocket drop is recovered by the refetch", async ({ page }) => {
+    mock.seedGate();
+    await page.goto("/interceptor");
     await expect(page.getByText("Live updates on")).toBeVisible();
-    await page.getByRole("button", { name: story.prompt }).click();
-    await expect(page.getByText("search_knowledge").first()).toBeVisible();
+    await expect(page.getByTestId("gate-row")).toHaveCount(gateStory.all().length);
 
-    // The connection drops and stays down until the frozen proposal has gone by unseen.
+    // The connection drops and stays down while a new action goes by unseen.
     mock.refusing = true;
     await mock.dropSocket();
-    await expect(page.getByText(/Reconnecting|Connecting/)).toBeVisible();
-    await expect.poll(() => mock.missed.some((event) => event.type === "proposal.frozen"), { timeout: 15_000 }).toBe(true);
+    await expect(page.getByText("Reconnecting")).toBeVisible();
+    const missed = gateAction({
+      tool: "Write",
+      kind: "file_write",
+      args: { file_path: "/sandbox/a.py" },
+      decision: "allow",
+      category: "files",
+      summary: "Writes a.py",
+    });
+    mock.gateActions = [missed, ...mock.gateActions];
     mock.refusing = false;
 
-    // Back online: the open session is refetched over REST (§5.9).
+    // Back online: the feed is refetched over REST and shows the row it missed.
     await expect(page.getByText("Live updates on")).toBeVisible({ timeout: 15_000 });
-    await expect.poll(() => mock.calls.includes(`GET /api/sessions/${story.sessionId}`)).toBe(true);
-    await expect.poll(() => mock.calls.includes(`GET /api/proposals/${story.frozen.proposal.id}`)).toBe(true);
-
-    // The freeze it missed still opens, and the run is no longer "running".
-    await expect(page.getByRole("dialog", { name: /^Frozen:/ })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: story.prompt })).toBeEnabled();
+    await expect(page.getByTestId("gate-row")).toHaveCount(gateStory.all().length + 1);
   });
 
   test("an API error shows as a toast with its code", async ({ page }) => {
-    mock.failNext("POST", `/api/workflows/${story.replay.workflow_id}/run`, 503, "DB_DOWN", "target database unavailable");
-    await page.goto("/workflows");
-    await page.getByRole("button", { name: "Run" }).click();
+    mock.failNext("POST", "/api/suite/run", 503, "DB_DOWN", "target database unavailable");
+    await page.goto("/scoreboard");
+    await page.getByRole("button", { name: "Run attack suite" }).click();
     const toast = page.locator("[data-sonner-toast]").filter({ hasText: "DB_DOWN" });
     await expect(toast).toBeVisible();
     await expect(toast).toContainText("target database unavailable");

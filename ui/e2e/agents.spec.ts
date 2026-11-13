@@ -37,12 +37,6 @@ test.describe("agents and incidents at 1280x720", () => {
     await expect(link).toHaveAttribute("href", `/interceptor?session_ref=${agentStory.claude.session_ref}`);
   });
 
-  test("the built-in HeliOS agent opens the Agent screen", async ({ page }) => {
-    await page.goto("/agents");
-    await page.getByRole("button", { name: /HeliOS agent/ }).click();
-    await expect(page).toHaveURL(/\/agent$/);
-  });
-
   test("the incident suite runs and shows a summary", async ({ page }) => {
     await page.goto("/scoreboard");
     await expect(page.getByText("No incident run yet")).toBeVisible();
