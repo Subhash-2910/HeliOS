@@ -46,6 +46,10 @@ python helios.py test     # unit tests
 python helios.py down     # stop everything (data volume is kept)
 ```
 
+**Stage mode** (one process, no dev server): `python helios.py up --stage` builds the UI once and serves it
+from the API, so the whole demo runs from **http://localhost:8000** (use `localhost`, not `127.0.0.1`).
+Run `python helios.py reset` afterwards to restore the starting state.
+
 While coding the API with auto-reload, run it yourself instead of through `up`:
 
 ```bash
