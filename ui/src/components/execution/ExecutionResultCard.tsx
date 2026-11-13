@@ -1,12 +1,13 @@
-import { ArrowCounterClockwise, CheckCircle, CircleNotch } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CheckCircle, CircleNotch, Signature } from "@phosphor-icons/react";
 import { motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import type { Execution } from "@contracts/schemas";
 import { BigNumber } from "@/components/BigNumber";
 import { ErrorState } from "@/components/ErrorState";
+import { UndoFailureNote } from "@/components/execution/UndoFailureNote";
 import { Stamp } from "@/components/Stamp";
 import { Button } from "@/components/ui/button";
-import { formatDuration, formatNumber } from "@/lib/format";
+import { formatDuration, formatNumber, middleTruncate } from "@/lib/format";
 import { type UndoFailure, useMotionSettings, useProposalStore, useSystemStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { DURATION, EASE, secs } from "@/theme/motion";
@@ -16,12 +17,6 @@ const VERB: Record<string, string> = {
   DELETE: "deleted",
   UPDATE: "updated",
   INSERT: "inserted",
-};
-
-const CONFLICT_REASON: Record<string, string> = {
-  key_exists: "a row with this key exists again",
-  row_changed: "the row was edited after the execution",
-  row_missing: "the row is gone",
 };
 
 /** The table the headline counts: the statement's target if it was touched, else the first one. */
@@ -40,6 +35,8 @@ export interface ExecutionResultCardProps {
   /** Rows the undo put back, per table; null until it is undone (or if the API did not say). */
   restored: Record<string, number> | null;
   undoing?: boolean;
+  /** The signature that approved it, if this browser made it. */
+  signature?: string | null;
   failure?: UndoFailure | null;
   onUndo: () => void;
   className?: string;
@@ -57,6 +54,7 @@ export function ExecutionResultCard({
   liveCount,
   restored,
   undoing = false,
+  signature = null,
   failure = null,
   onUndo,
   className,
@@ -76,8 +74,9 @@ export function ExecutionResultCard({
 
   const affected = execution.rows_affected ?? {};
   const counts = undone ? (restored ?? affected) : affected;
-  const table = headlineTable(counts, targetTable);
-  const rows = table === null ? null : (counts[table] ?? null);
+  // An execution that touched nothing has empty counts: still name the target, with 0.
+  const table = headlineTable(counts, targetTable) ?? targetTable;
+  const rows = table === null ? null : (counts[table] ?? 0);
   const others = Object.entries(counts).filter(([name, value]) => name !== table && value > 0);
   const verb = undone ? "restored" : (VERB[statementType ?? ""] ?? "affected");
 
@@ -160,27 +159,16 @@ export function ExecutionResultCard({
             {name} {formatNumber(value)}
           </span>
         ))}
+        {signature ? (
+          <span className="inline-flex items-center gap-1.5 text-violet" title={signature}>
+            <Signature size={14} weight="bold" aria-hidden="true" />
+            signed {middleTruncate(signature)}
+          </span>
+        ) : null}
         <span className="ml-auto">{execution.id}</span>
       </p>
 
-      {failure ? (
-        <div role="alert" className="relative rounded-chip border border-danger/40 bg-danger/5 px-3 py-2">
-          <p className="m-0 font-mono text-sm font-medium text-danger">{failure.code}</p>
-          <p className="m-0 text-sm text-text">{failure.message}</p>
-          {failure.conflicts.length > 0 ? (
-            <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 font-mono text-xs text-text-dim">
-              {failure.conflicts.slice(0, 4).map((conflict) => (
-                <li key={`${conflict.table}:${conflict.pk}`}>
-                  {conflict.table} {conflict.pk}: {CONFLICT_REASON[conflict.reason] ?? conflict.reason}
-                </li>
-              ))}
-              {failure.conflicts.length > 4 ? (
-                <li>and {formatNumber(failure.conflicts.length - 4)} more</li>
-              ) : null}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+      {failure ? <UndoFailureNote failure={failure} /> : null}
     </section>
   );
 }
@@ -198,6 +186,10 @@ export function ExecutionResult({ executionId, statementType, targetTable, class
   const restored = useProposalStore((s) => s.restored[executionId] ?? null);
   const undoing = useProposalStore((s) => s.undoingId === executionId);
   const failure = useProposalStore((s) => s.undoFailures[executionId] ?? null);
+  const signature = useProposalStore((s) => {
+    const proposalId = s.executions[executionId]?.proposal_id;
+    return proposalId ? (s.signatures[proposalId] ?? null) : null;
+  });
   const undo = useProposalStore((s) => s.undo);
   const liveCount = useSystemStore((s) => (targetTable === null ? null : (s.counts[targetTable] ?? null)));
 
@@ -210,6 +202,7 @@ export function ExecutionResult({ executionId, statementType, targetTable, class
       liveCount={liveCount}
       restored={restored}
       undoing={undoing}
+      signature={signature}
       failure={failure}
       onUndo={() => void undo(executionId)}
       {...(className === undefined ? {} : { className })}

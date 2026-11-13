@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExecutionResult } from "@/components/execution/ExecutionResultCard";
 import { RejectionBanner } from "@/components/execution/RejectionBanner";
 import { FreezeOverlay } from "@/components/freeze/FreezeOverlay";
+import type { SignOutcome } from "@/components/freeze/HoldToSignButton";
 import { isHeld } from "@/components/freeze/model";
 import { api } from "@/lib/api";
 import { toRecord, useProposalStore, useSessionStore, useSystemStore } from "@/lib/store";
@@ -30,6 +31,10 @@ export function FreezeOverlayHost() {
   const executions = useProposalStore((s) => s.executions);
   const previewingId = useProposalStore((s) => s.previewingId);
   const repreview = useProposalStore((s) => s.repreview);
+  const approve = useProposalStore((s) => s.approve);
+  const approvingId = useProposalStore((s) => s.approvingId);
+  const signatures = useProposalStore((s) => s.signatures);
+  const approvalFailures = useProposalStore((s) => s.approvalFailures);
 
   const record = overlayId ? (byId[overlayId] ?? null) : null;
   const originalId = record ? (record.proposal.parent_id ?? record.proposal.id) : null;
@@ -89,6 +94,17 @@ export function FreezeOverlayHost() {
 
   if (!record || originalId === null) return null;
   const rejected = rejection?.proposal_id === record.proposal.id ? rejection : null;
+  const proposalId = record.proposal.id;
+  const signature = signatures[proposalId] ?? null;
+  const signOutcome: SignOutcome | null = rejected
+    ? "rejected"
+    : approvingId === proposalId
+      ? "signing"
+      : approvalFailures[proposalId]
+        ? "failed"
+        : signature
+          ? "signed"
+          : null;
 
   return (
     <FreezeOverlay
@@ -132,8 +148,8 @@ export function FreezeOverlayHost() {
       onUseSafer={() => {
         if (alternative) openOverlay(alternative.proposal.id);
       }}
-      // Signing and execution are wired separately; the button shows the interaction only.
-      onApprove={() => undefined}
+      signing={{ outcome: signOutcome, signature }}
+      onApprove={() => void approve(proposalId)}
     />
   );
 }
