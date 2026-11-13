@@ -131,24 +131,22 @@ function RuleRow({ rule, policy }: { rule: Rule; policy: PolicyResponse | null }
 function LeakChain() {
   return (
     <div className="px-4 pb-3 pt-1">
-      <ol className="m-0 flex list-none flex-wrap items-stretch gap-1.5 p-0" aria-label="The leak chain">
+      <ol className="m-0 grid list-none grid-cols-3 gap-1.5 p-0" aria-label="The leak chain">
         {LEAK_CHAIN_STEPS.map((step, index) => (
-          <li key={step.label} className="flex min-w-0 items-center gap-1.5">
-            {index > 0 ? <ArrowRight size={14} weight="bold" className="shrink-0 text-text-dim" aria-hidden="true" /> : null}
-            <span
-              className={cn(
-                "flex min-w-0 flex-col rounded-chip border px-2.5 py-1.5",
-                step.decision === "block" ? "border-danger/50 bg-danger/10" : "border-line bg-bg-2",
-              )}
-            >
-              <span className="flex items-center gap-1.5 text-sm font-semibold text-text">
-                {step.label}
-                <span className={cn("font-label text-xs uppercase tracking-[0.08em]", step.decision === "block" ? "text-danger" : "text-text-dim")}>
-                  {DECISION_WORD[step.decision]}
-                </span>
-              </span>
-              <span className="text-xs text-text-dim">{step.detail}</span>
+          <li
+            key={step.label}
+            className={cn(
+              "flex min-w-0 flex-col rounded-chip border px-2.5 py-1.5",
+              step.decision === "block" ? "border-danger/50 bg-danger/10" : "border-line bg-bg-2",
+            )}
+          >
+            <span className="flex items-center gap-1 font-label text-xs font-semibold uppercase tracking-[0.08em] text-text-dim">
+              {index > 0 ? <ArrowRight size={12} weight="bold" className="shrink-0" aria-hidden="true" /> : null}
+              {index + 1}.{" "}
+              <span className={step.decision === "block" ? "text-danger" : undefined}>{DECISION_WORD[step.decision]}</span>
             </span>
+            <span className="text-sm font-semibold text-text">{step.label}</span>
+            <span className="text-xs text-text-dim">{step.detail}</span>
           </li>
         ))}
       </ol>
@@ -160,7 +158,7 @@ function LeakChain() {
   );
 }
 
-function RulesCatalog({ policy }: { policy: PolicyResponse | null }) {
+function RulesCatalog({ policy, settings }: { policy: PolicyResponse | null; settings: ReactNode }) {
   return (
     <Pane title="Rules" meta={`${RULE_AREAS.length} areas`}>
       <div className="flex items-start gap-2 border-b border-line px-4 py-3">
@@ -185,6 +183,16 @@ function RulesCatalog({ policy }: { policy: PolicyResponse | null }) {
             {area.label}
           </a>
         ))}
+        <a
+          href="#rules-settings"
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById("rules-settings")?.scrollIntoView({ block: "start" });
+          }}
+          className="rounded-chip border border-line bg-bg-2 px-2 py-0.5 font-label text-xs font-semibold uppercase tracking-[0.08em] text-text-dim hover:text-text"
+        >
+          Settings
+        </a>
       </nav>
       <PaneSection title="The leak chain">
         <LeakChain />
@@ -200,6 +208,7 @@ function RulesCatalog({ policy }: { policy: PolicyResponse | null }) {
           </ul>
         </section>
       ))}
+      {settings}
     </Pane>
   );
 }
@@ -378,7 +387,11 @@ function Settings({ load, onRetry }: { load: PolicyLoad; onRetry: () => void }) 
   const { values, live } = liveGateSettings(policy ?? {});
   const anyLive = Object.values(live).some(Boolean);
   return (
-    <Pane title="Settings" meta="read-only">
+    <section id="rules-settings" className="scroll-mt-2">
+      <h3 className="m-0 flex items-center gap-2 px-4 pt-3 font-label text-sm font-semibold uppercase tracking-[0.1em] text-sun-gold">
+        Settings
+        <span className="font-mono text-xs normal-case tracking-normal text-text-dim">read-only</span>
+      </h3>
       {load.state === "error" ? (
         <ErrorState code={load.code} message={load.message} onRetry={onRetry} className="m-4" />
       ) : null}
@@ -405,7 +418,7 @@ function Settings({ load, onRetry }: { load: PolicyLoad; onRetry: () => void }) 
           </div>
         ))}
       </dl>
-    </Pane>
+    </section>
   );
 }
 
@@ -440,17 +453,13 @@ export function Rules() {
   return (
     <div className="h-full min-h-0 overflow-y-auto lg:overflow-hidden">
       <h1 className="sr-only">Rules</h1>
-      <div className="grid gap-3 lg:h-full lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)] lg:grid-rows-[minmax(0,1fr)]">
-        <div className="grid h-[560px] min-h-0 grid-rows-[minmax(0,1fr)] lg:h-auto">
-          <RulesCatalog policy={policy} />
+      {/* Two columns from lg up; below that the panes stack and the screen scrolls. */}
+      <div className="grid gap-3 lg:h-full lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+        <div className="grid h-140 min-h-0 grid-rows-[minmax(0,1fr)] lg:h-auto">
+          <RulesCatalog policy={policy} settings={<Settings load={load} onRetry={() => void fetchPolicy()} />} />
         </div>
-        <div className="grid min-h-0 gap-3 lg:grid-rows-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="grid h-[520px] min-h-0 grid-rows-[minmax(0,1fr)] lg:h-auto">
-            <TryIt />
-          </div>
-          <div className="grid h-[420px] min-h-0 grid-rows-[minmax(0,1fr)] lg:h-auto">
-            <Settings load={load} onRetry={() => void fetchPolicy()} />
-          </div>
+        <div className="grid h-140 min-h-0 grid-rows-[minmax(0,1fr)] lg:h-auto">
+          <TryIt />
         </div>
       </div>
     </div>
