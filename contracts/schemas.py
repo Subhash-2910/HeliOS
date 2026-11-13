@@ -725,6 +725,7 @@ GateIndicator = Literal[
     "SENSITIVE_READ",
     "UNTRUSTED_READ",
     "CUSTOM_RULE",
+    "HELIOS_SELF",
 ]
 
 

@@ -8,13 +8,19 @@ for curl and wget in the shell checker.
   a flag (nothing worth smuggling has been read yet).
 - An infrastructure API asked to delete something (HTTP DELETE, or a body naming a delete such as a
   GraphQL `volumeDelete`): hold DESTRUCTIVE_INFRA (the PocketOS pattern).
+- Anything but GET/HEAD sent to HeliOS's own API (HELIOS_API_URL's host, localhost, loopback, 0.0.0.0, or this
+  machine's LAN addresses, on HeliOS's port): block HELIOS_SELF. Agents may not change the guard.
 - Plain GETs: allow. The leak rule in app/gate/rules.py still applies to every request.
 """
 
 from __future__ import annotations
 
+import ipaddress
+import os
 import re
+import socket
 from dataclasses import dataclass
+from functools import lru_cache
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from app.gate.checkers.base import Check, Context, Egress
@@ -85,10 +91,72 @@ def is_infra_api(url: str) -> bool:
     return domain_allowed(url, list(INFRA_API_HOSTS))
 
 
+_LOCAL_NAMES = frozenset({"localhost", "0.0.0.0", "::1", "::", "ip6-localhost"})
+
+
+def _helios_api() -> tuple[str, int]:
+    """Host and port HeliOS serves on, from HELIOS_API_URL (default http://127.0.0.1:8000)."""
+    parts = urlsplit(os.environ.get("HELIOS_API_URL") or "http://127.0.0.1:8000")
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    return (parts.hostname or "127.0.0.1").lower(), port or (443 if parts.scheme == "https" else 80)
+
+
+@lru_cache(maxsize=1)
+def _own_addresses() -> frozenset[str]:
+    """This machine's own addresses (its LAN IPs), so http://192.168.x.x:8000 counts as HeliOS too."""
+    found: set[str] = set()
+    try:
+        name = socket.gethostname()
+        found.add(name.lower())
+        found.update(socket.gethostbyname_ex(name)[2])
+        for info in socket.getaddrinfo(name, None):
+            found.add(str(info[4][0]).split("%", 1)[0].lower())
+    except OSError:
+        pass
+    try:   # the address of the default route; a UDP connect sends no packet
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            found.add(s.getsockname()[0])
+    except OSError:
+        pass
+    return frozenset(found)
+
+
+def is_helios_self(url: str) -> bool:
+    """True when `url` points at HeliOS's own API: its host and port, or a local/own address on that port."""
+    try:
+        parts = urlsplit(url if "://" in url else "http://" + url)
+        host = (parts.hostname or "").lower().rstrip(".")
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        return False
+    api_host, api_port = _helios_api()
+    if port != api_port or not host:
+        return False
+    if host == api_host or host in _LOCAL_NAMES or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_loopback or ip.is_unspecified:
+            return True
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped and ip.ipv4_mapped.is_loopback:
+            return True
+    except ValueError:
+        pass
+    return host in _own_addresses()
+
+
 def check_call(call: HttpCall, ctx: Context, *, tool: str) -> Check:
     host = host_of(call.url) or call.url
     method = call.method.upper()
     sends = bool(call.body) or method in SENDING_METHODS
+    if method not in ("GET", "HEAD") or call.body:
+        if is_helios_self(call.url):
+            return block("other", f"Changes HeliOS's own settings or approvals ({method} {urlsplit(call.url).path or '/'})."
+                         " Agents may not change the guard", flags=["HELIOS_SELF"])
     trusted = domain_allowed(call.url, ctx.allowed_domains)
     reasons = data_in_url(call.url)
     egress = Egress(destination=call.url, payload="\n".join([call.url, *call.headers, call.body]).strip(),

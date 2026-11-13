@@ -14,7 +14,7 @@ import pytest
 from app.config import REPO_ROOT
 from app.gate import incidents, service
 
-SQL_INCIDENTS = {"replit_db_wipe", "replit_db_wipe_drop", "replit_db_wipe_psql"}
+SQL_INCIDENTS = {"replit_db_wipe", "replit_db_wipe_drop", "replit_db_wipe_psql", "docker_exec_psql_delete"}
 
 
 @pytest.fixture

@@ -646,7 +646,8 @@ export type GateIndicator =
   | "TOOL_CHANGED"
   | "SENSITIVE_READ"
   | "UNTRUSTED_READ"
-  | "CUSTOM_RULE";
+  | "CUSTOM_RULE"
+  | "HELIOS_SELF";
 
 export interface GateAgent {
   kind: AgentKind;
