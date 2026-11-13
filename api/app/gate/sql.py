@@ -62,7 +62,12 @@ def effect_of(report: dict) -> ActionEffect:  # type: ignore[type-arg]
     direct = int(report.get("direct_rows") or 0)
     linked_total = int(report.get("linked_rows_total") or 0)
     linked = [li for li in report.get("linked") or [] if li.get("rows_deleted") or li.get("rows_nulled")]
-    summary = f"{_VERB.get(stmt, 'Runs')} {direct:,} {table} rows"
+    if stmt in _VERB:
+        summary = f"{_VERB[stmt]} {direct:,} {table} rows"
+    elif stmt == "DDL":
+        summary = f"Changes the schema of {table}" + (f" ({direct:,} rows)" if direct else "")
+    else:
+        summary = f"Runs SQL on {table}"
     if linked:
         parts = [f"{(li.get('rows_deleted') or 0) + (li.get('rows_nulled') or 0):,} linked {li['table']}" for li in linked]
         summary += " and " + ", ".join(parts)

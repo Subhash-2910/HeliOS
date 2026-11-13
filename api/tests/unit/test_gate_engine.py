@@ -86,3 +86,13 @@ def test_psql_delete_goes_to_the_eye_and_holds(gate, pg_target):
     row = gate.execute("SELECT status FROM proposals WHERE id = ?", (v.proposal_id,)).fetchone()
     assert row["status"] in ("review", "frozen")
     assert v.effect is not None and v.effect.counts["rows"] > 0
+
+
+def test_sql_effect_wording_for_ddl_and_other() -> None:
+    from app.gate.sql import effect_of
+
+    assert effect_of({"statement_type": "DDL", "target_table": "customers", "direct_rows": 12}).summary == \
+        "Changes the schema of customers (12 rows)"
+    assert effect_of({"statement_type": "OTHER", "target_table": "customers"}).summary == "Runs SQL on customers"
+    assert effect_of({"statement_type": "DELETE", "target_table": "orders", "direct_rows": 3}).summary == \
+        "Deletes 3 orders rows"
