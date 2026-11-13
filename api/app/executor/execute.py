@@ -62,6 +62,13 @@ def execution_from_row(row: sqlite3.Row) -> dict[str, Any]:
             "duration_ms": row["duration_ms"], "error": row["error"], "created_at": row["created_at"]}
 
 
+def list_executions(conn: sqlite3.Connection, limit: int = 50) -> list[dict[str, Any]]:
+    """Every execution, newest first (ids are ULIDs, so they break ties within one second)."""
+    rows = conn.execute("SELECT * FROM executions ORDER BY created_at DESC, id DESC LIMIT ?",
+                        (max(1, min(limit, 200)),))
+    return [execution_from_row(r) for r in rows]
+
+
 # ---------------------------------------------------------------- undo capture
 
 class _Capture:

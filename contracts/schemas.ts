@@ -246,6 +246,10 @@ export interface Execution {
   created_at: string;
 }
 
+export interface ExecutionListResponse {
+  executions: Execution[]; // newest first
+}
+
 export type ApprovalOutcome =
   | "accepted"
   | "bad_signature"

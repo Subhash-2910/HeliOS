@@ -70,6 +70,7 @@ Every non-2xx response uses this shape (`ApiError`):
 | POST `/api/proposals/{id}/preview` | none | 200 `ProposalBundle`, fresh `action_hash` and `expires_at` | 409 `NOT_PENDING` |
 | POST `/api/proposals/{id}/approve` | `SignedApproval` | 200 `ApproveResponse` `{execution: Execution}` | 401 `BAD_SIGNATURE`, 410 `EXPIRED`, 409 `STALE_STATE` (details: `changed_rows[]`), 403 `HARD_POLICY` |
 | POST `/api/proposals/{id}/kill` | none | 200 `KillResponse` `{status:"killed"}` | |
+| GET `/api/executions?limit=` | none | 200 `ExecutionListResponse` `{executions: Execution[]}`, newest first, `limit` 1–200 (default 50) | |
 | POST `/api/executions/{id}/undo` | none | 200 `UndoResponse` `{restored:{table:count}, conflicts:[]}` | 409 `UNDO_CONFLICT`, 409 `ALREADY_UNDONE` |
 | POST `/api/sessions/{id}/undo` (P1) | none | 200 `SessionUndoResponse` `{undone_executions:[], restored:{}}` | |
 | GET `/api/workflows` | none | `WorkflowListResponse` `{workflows: WorkflowDefinition[]}` | |
