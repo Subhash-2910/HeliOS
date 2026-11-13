@@ -99,3 +99,62 @@ def target_scalar(query: str, params: Any = None) -> Any:
 def table_digest(table: str) -> str:
     """md5 over every row of a table in primary-key order: equal digests mean identical tables."""
     return target_scalar(f"SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY id), '')) FROM {table} t")
+
+
+class FakeCursor:
+    description: list[Any] = []
+    rowcount = 0
+
+    def fetchone(self) -> Any:
+        return (0,)
+
+    def fetchall(self) -> list[Any]:
+        return []
+
+    def __iter__(self) -> Iterator[Any]:
+        return iter([])
+
+
+class FakePg:
+    """Stands in for a psycopg connection to the target: records every statement as text, and
+    raises `error` on the first statement that is not a SET (or on every one with `on_set`)."""
+
+    def __init__(self, error: Exception | None = None, *, on_set: bool = False) -> None:
+        self.error, self.on_set = error, on_set
+        self.statements: list[str] = []
+        self.commits = self.rollbacks = 0
+        self.closed = False
+
+    def execute(self, query: Any, params: Any = None) -> FakeCursor:
+        text = query.as_string(None) if hasattr(query, "as_string") else str(query)
+        self.statements.append(text)
+        if self.error is not None and (self.on_set or not text.startswith("SET")):
+            raise self.error
+        return FakeCursor()
+
+    def commit(self) -> None:
+        self.commits += 1
+
+    def rollback(self) -> None:
+        self.rollbacks += 1
+
+    def close(self) -> None:
+        self.closed = True
+
+    def __enter__(self) -> "FakePg":
+        return self
+
+    def __exit__(self, exc_type: Any, *_: Any) -> None:
+        if exc_type is None:
+            self.commit()
+        else:
+            self.rollback()
+        self.close()
+
+    @property
+    def timeouts_first(self) -> bool:
+        """SET LOCAL statement_timeout and lock_timeout come before any other statement except
+        SET TRANSACTION (which must be the first statement of a READ ONLY transaction)."""
+        rest = [s for s in self.statements if not s.startswith("SET TRANSACTION")]
+        return (len(rest) >= 2 and rest[0].startswith("SET LOCAL statement_timeout = ")
+                and rest[1].startswith("SET LOCAL lock_timeout = "))
