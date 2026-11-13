@@ -26,6 +26,7 @@ CASES = [
     ("GET", "/api/docs", None, 200, S.DocListResponse),
     ("GET", "/api/knowledge/search?q=duplicate+customer", None, 200, S.KnowledgeSearchResponse),
     ("POST", "/api/sessions", {"mode": "replay"}, 201, S.Session),
+    ("GET", "/api/llm-calls", None, 200, S.LlmCallsResponse),
 ]
 
 
