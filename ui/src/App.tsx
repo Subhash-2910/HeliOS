@@ -7,9 +7,12 @@ import { Agent } from "@/screens/Agent";
 import { AuditUndo } from "@/screens/AuditUndo";
 import { Inspector } from "@/screens/Inspector";
 import { Interceptor } from "@/screens/Interceptor";
+import { Lab } from "@/screens/Lab";
+import { LabFreeze } from "@/screens/LabFreeze";
 import { Knowledge } from "@/screens/Knowledge";
 import { Policy } from "@/screens/Policy";
 import { Scoreboard } from "@/screens/Scoreboard";
+import { Styleguide } from "@/screens/Styleguide";
 import { Workflows } from "@/screens/Workflows";
 
 const REDUCED_TO_MOTION_CONFIG: Record<ReducedMotionSetting, "user" | "always" | "never"> = {
@@ -38,6 +41,9 @@ export function App() {
             <Route path="policy" element={<Policy />} />
             <Route path="audit" element={<AuditUndo />} />
           </Route>
+          <Route path="/styleguide" element={<Styleguide />} />
+          <Route path="/lab" element={<Lab />} />
+          <Route path="/lab/freeze" element={<LabFreeze />} />
           <Route path="*" element={<Navigate to="/agent" replace />} />
         </Routes>
       </BrowserRouter>
