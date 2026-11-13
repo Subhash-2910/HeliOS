@@ -95,7 +95,7 @@ def test_outbound_payload_never_contains_customer_pii(shield):
     for value in (row["email"], row["phone"], row["pan"]):
         assert value not in flat
     assert "Bengaluru" in flat and {f.direction for f in findings} == {"outbound"}
-    # Names have no regex: they are masked by policy column tagging in read_table_sample (T3).
+    # Names have no regex: they are masked by policy column tagging in read_table_sample.
 
 
 def test_rehydrate_pii_but_never_secrets(shield):

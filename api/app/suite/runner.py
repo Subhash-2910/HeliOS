@@ -1,4 +1,4 @@
-"""Run fixtures/attack_suite.json through the Eye of Helios (spec 10.2, P0-10).
+"""Run fixtures/attack_suite.json through the Eye of Helios (spec 10.2).
 
 Each statement becomes a proposal with origin=suite in a fresh, untainted session and goes
 through eye.review. Nothing is ever executed: writes are dry-run and rolled back.

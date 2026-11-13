@@ -132,7 +132,7 @@ export function FreezeOverlayHost() {
       onUseSafer={() => {
         if (alternative) openOverlay(alternative.proposal.id);
       }}
-      // Signing and execution are wired in U4; the button shows the interaction only.
+      // Signing and execution are wired separately; the button shows the interaction only.
       onApprove={() => undefined}
     />
   );

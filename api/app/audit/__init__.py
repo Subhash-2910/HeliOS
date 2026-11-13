@@ -1,4 +1,4 @@
-"""Hash-chained, append-only audit log (spec 5.8, P0-11).
+"""Hash-chained, append-only audit log (spec 5.8).
 
 Public API:
     append(conn, actor, event, ref_id, payload) -> AuditEntry dict
