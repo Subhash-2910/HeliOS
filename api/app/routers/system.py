@@ -1,0 +1,34 @@
+"""Health, keys, policy."""
+
+import psycopg
+from fastapi import APIRouter, Request
+
+from app import approvals, audit, db_target
+from app.config import settings
+from app.errors import ApiError
+from app.eye import policy as eye_policy
+from app.schemas import CreateKeyRequest, CreateKeyResponse, HealthCounts, HealthResponse
+
+router = APIRouter(prefix="/api", tags=["system"])
+
+
+@router.get("/health")
+async def health(request: Request) -> HealthResponse:
+    """Live row counts from the target database (the top bar reads these) and the audit chain state."""
+    try:
+        counts = db_target.table_counts(tuple(HealthCounts.model_fields))
+    except psycopg.Error as e:
+        raise ApiError(503, "DB_DOWN", f"target database unavailable: {e}".splitlines()[0]) from None
+    return HealthResponse(ok=True, mode=settings.agent_mode, counts=HealthCounts(**counts),
+                          audit_ok=audit.verify(request.app.state.db)["ok"])
+
+
+@router.post("/keys", status_code=201)
+async def register_key(request: Request, body: CreateKeyRequest) -> CreateKeyResponse:
+    return CreateKeyResponse(key_id=approvals.register_key(request.app.state.db, body.label, body.public_key))
+
+
+@router.get("/policy")
+async def get_policy(request: Request) -> dict:
+    """The organisation policy the Eye scores with (weights, thresholds, sensitivities, dedupe keys)."""
+    return eye_policy.load(request.app.state.db).as_dict()
