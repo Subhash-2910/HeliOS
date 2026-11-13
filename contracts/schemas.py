@@ -257,6 +257,10 @@ class Execution(BaseModel):
     created_at: str
 
 
+class ExecutionListResponse(BaseModel):
+    executions: list[Execution]  # newest first
+
+
 ApprovalOutcome = Literal[
     "accepted", "bad_signature", "expired", "stale_state", "hard_policy"
 ]
