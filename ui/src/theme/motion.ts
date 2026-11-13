@@ -61,6 +61,10 @@ export const DURATION = {
   tileFlip: 300,
   tileMinGap: 40,
   verifiedGlow: 400,
+  /** Audit: the verify sweep down the visible rows. */
+  verifySweep: 700,
+  /** Audit: one row's check mark fading in as the sweep passes. */
+  verifyMark: 160,
   /** Border Beam: one lap around the pending card. */
   beamLap: 6000,
   /** Reduced motion: everything becomes a fade of this length. */

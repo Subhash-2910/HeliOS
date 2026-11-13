@@ -19,6 +19,8 @@ export interface PlainTableProps<T> {
   rowKey: (row: T) => string;
   selectedKey?: string | null;
   onSelect?: (row: T) => void;
+  /** Extra classes for one row, e.g. to mark it. */
+  rowClassName?: (row: T) => string | undefined;
   className?: string;
 }
 
@@ -33,6 +35,7 @@ export function PlainTable<T>({
   rowKey,
   selectedKey,
   onSelect,
+  rowClassName,
   className,
 }: PlainTableProps<T>) {
   return (
@@ -84,6 +87,7 @@ export function PlainTable<T>({
                 "border-b border-line last:border-b-0",
                 interactive && "cursor-pointer hover:bg-bg-2",
                 selected && "bg-sun-gold/10 hover:bg-sun-gold/10",
+                rowClassName?.(row),
               )}
             >
               {columns.map((column) => (
