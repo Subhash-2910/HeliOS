@@ -463,6 +463,25 @@ class LlmCallsResponse(BaseModel):
     calls: list[LlmCallSummary]
 
 
+class PolicyResponse(BaseModel):
+    """GET and PUT /api/policy: effective policy (stored rows merged over contracts/risk.md defaults)."""
+    risk_weights: RiskWeights
+    structure_terms: dict[str, float]
+    table_sensitivity: dict[str, float]  # includes "default"
+    thresholds: dict[str, float]
+    dedupe_keys: dict[str, dict[str, JsonValue]]
+    personal_data_columns: dict[str, list[str]]
+    approval_ttl_seconds: int
+    max_undo_rows: int
+
+
+class UpdatePolicyRequest(BaseModel):
+    """PUT /api/policy. risk_weights replaces all four; table_sensitivity merges, null removes."""
+    model_config = ConfigDict(extra="forbid")
+    risk_weights: RiskWeights | None = None
+    table_sensitivity: dict[str, float | None] | None = None
+
+
 class InterceptorSubmitRequest(BaseModel):
     sql: str
 
@@ -497,6 +516,7 @@ ErrorCode = Literal[
     "SCHEMA_DRIFT",
     "ENVELOPE_EXCEEDED",
     "NOT_FOUND",
+    "VALIDATION",
 ]
 
 

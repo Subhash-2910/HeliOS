@@ -439,6 +439,31 @@ export interface LlmCallsResponse {
   calls: LlmCallSummary[]; // DRAFT: spec says `calls:[...]`
 }
 
+export interface RiskWeights {
+  impact: number;
+  sensitivity: number;
+  taint: number;
+  structure: number;
+}
+
+// GET and PUT /api/policy: effective policy (stored rows merged over risk.md defaults).
+export interface PolicyResponse {
+  risk_weights: RiskWeights;
+  structure_terms: Record<string, number>;
+  table_sensitivity: Record<string, number>; // includes "default"
+  thresholds: Record<string, number>;
+  dedupe_keys: Record<string, Record<string, unknown>>;
+  personal_data_columns: Record<string, string[]>;
+  approval_ttl_seconds: number;
+  max_undo_rows: number;
+}
+
+// PUT /api/policy. risk_weights replaces all four (sum 1.0); table_sensitivity merges, null removes.
+export interface UpdatePolicyRequest {
+  risk_weights?: RiskWeights;
+  table_sensitivity?: Record<string, number | null>;
+}
+
 export interface InterceptorSubmitRequest {
   sql: string;
 }
@@ -472,7 +497,8 @@ export type ErrorCode =
   | "ALREADY_UNDONE"
   | "SCHEMA_DRIFT"
   | "ENVELOPE_EXCEEDED"
-  | "NOT_FOUND";
+  | "NOT_FOUND"
+  | "VALIDATION";
 
 export interface ApiError {
   error: {
