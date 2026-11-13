@@ -46,8 +46,8 @@ It calls `propose_sql`, and the HeliOS freeze screen lights up with the blast ra
 is told it is frozen and to explain the risk instead of retrying. This is the PocketOS story with the
 guard in place.
 
-## Status
+## Notes
 
-- Until T4 lands, `/api/interceptor/submit` is a stub that returns the frozen demo bundle for any SQL.
-  The bridge needs no change when the real Eye replaces it.
-- Freeze agenda item 31 covers origin and taint for MCP submissions.
+- Submissions go through the same Eye as everything else, with origin `user`. They are dry-run and scored
+  against the live database, and never executed by the bridge.
+- A frozen or review decision is held until a human signs it in the HeliOS UI.
