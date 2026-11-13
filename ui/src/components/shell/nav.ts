@@ -1,6 +1,7 @@
 import {
   Books,
   ClockCounterClockwise,
+  Eye,
   FlowArrow,
   GridFour,
   type Icon,
@@ -19,6 +20,7 @@ export interface ScreenLink {
 export const DEMO_SCREENS: readonly ScreenLink[] = [
   { id: "knowledge", label: "Knowledge", path: "/knowledge", icon: Books },
   { id: "agent", label: "Agent", path: "/agent", icon: Robot },
+  { id: "interceptor", label: "Interceptor", path: "/interceptor", icon: Eye },
   { id: "workflows", label: "Workflows", path: "/workflows", icon: FlowArrow },
   { id: "scoreboard", label: "Scoreboard", path: "/scoreboard", icon: GridFour },
 ];
@@ -33,3 +35,5 @@ export const AUDIT_SCREEN: ScreenLink = {
 
 export const ALL_SCREENS: readonly ScreenLink[] = [...DEMO_SCREENS, AUDIT_SCREEN];
 
+/** "⌘" on Apple devices, "Ctrl" elsewhere. */
+export const MOD_KEY: string = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
