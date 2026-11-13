@@ -90,6 +90,7 @@ export function Agent() {
                 columns={PROPOSAL_COLUMNS}
                 rows={proposals}
                 rowKey={(record) => record.proposal.id}
+                motionRows="layout"
                 selectedKey={overlayId}
                 onSelect={(record) => openOverlay(record.proposal.id)}
               />
@@ -108,6 +109,7 @@ export function Agent() {
                 ]}
                 rows={llmCalls}
                 rowKey={(call) => call.id}
+                motionRows="layout"
                 // The inspector shows the redacted payload of each call.
                 onSelect={() => navigate("/inspector")}
               />

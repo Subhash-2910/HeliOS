@@ -1,10 +1,9 @@
 import { motion } from "framer-motion";
 import type { ScanFinding } from "@contracts/schemas";
+import { useListMotion } from "@/components/motion/list";
 import { Tag } from "@/components/Tag";
 import { formatNumber } from "@/lib/format";
-import { useMotionSettings } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { DURATION, EASE, secs } from "@/theme/motion";
 
 export interface FindingsListProps {
   findings: ScanFinding[];
@@ -16,10 +15,12 @@ export interface FindingsListProps {
 /**
  * Solar Shield findings for one file. Each row is the redacted form of what
  * was found: the token that replaced it, where, and the masked preview from
- * the API. Rows arrive top to bottom (scan reveal); calm, not a hero moment.
+ * the API. Rows arrive top to bottom (scan reveal, 40 ms list stagger); a
+ * finding that arrives later over the WebSocket slides in at once. Calm, not
+ * a hero moment.
  */
 export function FindingsList({ findings, reveal = true, className }: FindingsListProps) {
-  const { reduced } = useMotionSettings();
+  const rowMotion = useListMotion({ layout: true, enter: reveal });
 
   return (
     <ol className={cn("m-0 flex list-none flex-col p-0", className)} aria-label="Solar Shield findings">
@@ -27,13 +28,7 @@ export function FindingsList({ findings, reveal = true, className }: FindingsLis
         <motion.li
           key={finding.id}
           className="grid grid-cols-[56px_132px_minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-4 py-2 last:border-b-0"
-          initial={reveal ? { opacity: 0, x: reduced ? 0 : -8 } : false}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{
-            duration: secs(reduced ? DURATION.reducedFade : DURATION.chipIn),
-            delay: secs(reduced ? 0 : index * DURATION.chipStagger),
-            ease: EASE.out,
-          }}
+          {...rowMotion(index)}
         >
           <span className="font-mono text-xs tabular-nums text-text-dim">
             {finding.line === null ? "—" : `line ${formatNumber(finding.line)}`}

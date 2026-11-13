@@ -1,8 +1,33 @@
+import { AnimatePresence } from "framer-motion";
 import { NavLink } from "react-router-dom";
+import { PresenceSpan, useSwapMotion } from "@/components/motion/Swap";
 import { DEMO_SCREENS, type ScreenLink, UTILITY_SCREENS } from "@/components/shell/nav";
 import { formatNumber } from "@/lib/format";
 import { useFrozenCount } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+/** The frozen count on the Interceptor icon: pops in and out, and its number swaps on a change. */
+export function DockBadge({ count }: { count: number }) {
+  const pop = useSwapMotion("pop");
+  return (
+    <AnimatePresence initial={false}>
+      {count > 0 ? (
+        <PresenceSpan
+          key="badge"
+          className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 font-mono text-xs font-medium leading-none tracking-normal text-bg-0"
+          aria-label={`${formatNumber(count)} frozen`}
+          {...pop}
+        >
+          <AnimatePresence mode="popLayout" initial={false}>
+            <PresenceSpan key={count} {...pop}>
+              {formatNumber(count)}
+            </PresenceSpan>
+          </AnimatePresence>
+        </PresenceSpan>
+      ) : null}
+    </AnimatePresence>
+  );
+}
 
 function DockLink({ screen, badge = 0 }: { screen: ScreenLink; badge?: number }) {
   const IconComponent = screen.icon;
@@ -21,21 +46,14 @@ function DockLink({ screen, badge = 0 }: { screen: ScreenLink; badge?: number })
       {/* The badge rides on the icon so the label never has to truncate. */}
       <span className="relative flex shrink-0">
         <IconComponent size={22} weight="duotone" aria-hidden="true" />
-        {badge > 0 ? (
-          <span
-            className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 font-mono text-xs font-medium leading-none tracking-normal text-bg-0"
-            aria-label={`${formatNumber(badge)} frozen`}
-          >
-            {formatNumber(badge)}
-          </span>
-        ) : null}
+        <DockBadge count={badge} />
       </span>
       <span className="min-w-0 flex-1 truncate">{screen.label}</span>
     </NavLink>
   );
 }
 
-/** Left dock: the five demo screens, then Inspector, Policy and Audit below a divider. */
+/** Left dock: the five demo screens, then Inspector and Audit below a divider. */
 export function Dock() {
   const frozen = useFrozenCount();
 

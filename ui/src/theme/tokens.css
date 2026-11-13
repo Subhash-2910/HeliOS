@@ -209,3 +209,75 @@
 html[data-reduced-motion="on"] .retro-grid-lines {
   animation: none;
 }
+
+@layer components {
+  /* Micro-interactions. Only scale, translate and opacity move; colours keep
+     their hover transition. Durations are set from theme/motion.ts (--dur-*)
+     and divided by the lab speed, so /lab slows these too. */
+  .motion-press {
+    transition-property: color, background-color, border-color, opacity, scale, translate;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    transition-duration:
+      calc(var(--dur-hover, 0ms) / var(--motion-speed, 1)),
+      calc(var(--dur-hover, 0ms) / var(--motion-speed, 1)),
+      calc(var(--dur-hover, 0ms) / var(--motion-speed, 1)),
+      calc(var(--dur-hover, 0ms) / var(--motion-speed, 1)),
+      calc(var(--dur-press, 0ms) / var(--motion-speed, 1)),
+      calc(var(--dur-hover, 0ms) / var(--motion-speed, 1));
+  }
+
+  .motion-press:not(:disabled):active {
+    scale: var(--press-scale, 1);
+  }
+
+  /* Primary buttons only: the brand glow (§6.1) fades in on a layer behind the
+     edge, and the button lifts 1 px. The shadow itself never animates. */
+  .motion-glow {
+    position: relative;
+  }
+
+  .motion-glow::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    box-shadow: var(--glow-brand);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity calc(var(--dur-hover, 0ms) / var(--motion-speed, 1)) cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .motion-glow:not(:disabled):hover {
+    translate: 0 -1px;
+  }
+
+  .motion-glow:not(:disabled):active {
+    translate: none;
+  }
+
+  .motion-glow:not(:disabled):hover::after {
+    opacity: 1;
+  }
+
+  /* Reduced motion: no press scale and no lift; the glow is a 100 ms fade. */
+  @media (prefers-reduced-motion: reduce) {
+    html:not([data-reduced-motion="off"]) .motion-press:active,
+    html:not([data-reduced-motion="off"]) .motion-glow:hover {
+      scale: none;
+      translate: none;
+    }
+    html:not([data-reduced-motion="off"]) .motion-glow::after {
+      transition-duration: calc(var(--dur-reduced, 0ms) / var(--motion-speed, 1));
+    }
+  }
+
+  html[data-reduced-motion="on"] .motion-press:active,
+  html[data-reduced-motion="on"] .motion-glow:hover {
+    scale: none;
+    translate: none;
+  }
+
+  html[data-reduced-motion="on"] .motion-glow::after {
+    transition-duration: calc(var(--dur-reduced, 0ms) / var(--motion-speed, 1));
+  }
+}

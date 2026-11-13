@@ -2,6 +2,8 @@ import { ArrowCounterClockwise, CircleNotch } from "@phosphor-icons/react";
 import { motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { type AuditExecution, describeCounts } from "@/components/audit/model";
+import type { ListItemMotion } from "@/components/motion/list";
+import { Swap } from "@/components/motion/Swap";
 import { UndoFailureNote } from "@/components/execution/UndoFailureNote";
 import { Tag } from "@/components/Tag";
 import { Button } from "@/components/ui/button";
@@ -18,6 +20,8 @@ export interface ExecutionRowProps {
   disabled?: boolean;
   failure?: UndoFailure | null;
   onUndo: () => void;
+  /** Enter and shift motion from the list (useListMotion). */
+  rowMotion?: ListItemMotion;
 }
 
 /**
@@ -32,6 +36,7 @@ export function ExecutionRow({
   disabled = false,
   failure = null,
   onUndo,
+  rowMotion,
 }: ExecutionRowProps) {
   const { reduced } = useMotionSettings();
   const wasUndone = useRef(execution.undone);
@@ -44,7 +49,7 @@ export function ExecutionRow({
   const counts = describeCounts(execution.undone ? (restored ?? execution.rows) : execution.rows, formatNumber);
 
   return (
-    <li className="relative border-b border-line px-4 py-2.5 last:border-b-0">
+    <motion.li className="relative border-b border-line px-4 py-2.5 last:border-b-0" {...rowMotion}>
       {justRestored && !reduced ? (
         <motion.div
           aria-hidden="true"
@@ -66,20 +71,23 @@ export function ExecutionRow({
             <span className="font-mono text-xs"> · {formatTime(execution.ts)}</span>
           </p>
         </div>
-        {execution.undone ? (
-          <Tag tone="ok">Undone</Tag>
-        ) : (
-          <Button size="sm" onClick={onUndo} disabled={undoing || disabled}>
-            {undoing ? (
-              <CircleNotch size={14} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <ArrowCounterClockwise size={14} weight="bold" aria-hidden="true" />
-            )}
-            Undo
-          </Button>
-        )}
+        {/* executed -> undone: the Undo button cross-fades into the tag. */}
+        <Swap swapKey={execution.undone ? "undone" : "committed"} className="inline-flex">
+          {execution.undone ? (
+            <Tag tone="ok">Undone</Tag>
+          ) : (
+            <Button size="sm" onClick={onUndo} disabled={undoing || disabled}>
+              {undoing ? (
+                <CircleNotch size={14} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <ArrowCounterClockwise size={14} weight="bold" aria-hidden="true" />
+              )}
+              Undo
+            </Button>
+          )}
+        </Swap>
       </div>
       {failure && !execution.undone ? <UndoFailureNote failure={failure} className="mt-2" /> : null}
-    </li>
+    </motion.li>
   );
 }

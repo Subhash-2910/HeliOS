@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AuditTable, type VerifySweep } from "@/components/audit/AuditTable";
 import { ExecutionRow } from "@/components/audit/ExecutionRow";
 import { listExecutions, sessionUndoTarget } from "@/components/audit/model";
+import { useListMotion } from "@/components/motion/list";
 import { SessionUndo } from "@/components/audit/SessionUndo";
 import { ChainVerifiedChip } from "@/components/ChainVerifiedChip";
 import { EmptyState } from "@/components/EmptyState";
@@ -35,7 +36,6 @@ export function AuditUndo() {
   const undoingId = useProposalStore((s) => s.undoingId);
   const undoFailures = useProposalStore((s) => s.undoFailures);
   const undo = useProposalStore((s) => s.undo);
-  const loadExecutions = useProposalStore((s) => s.loadExecutions);
   const sessionUndoingId = useProposalStore((s) => s.sessionUndoingId);
   const lastSessionUndo = useProposalStore((s) => s.lastSessionUndo);
   const sessionUndoFailure = useProposalStore((s) => s.sessionUndoFailure);
@@ -43,24 +43,22 @@ export function AuditUndo() {
   const openSessionId = useSessionStore((s) => s.session?.id ?? null);
 
   const chain = useChainStatus();
+  const executionMotion = useListMotion({ layout: true });
   const [filter, setFilter] = useState(ALL_EVENTS);
   const [sweep, setSweep] = useState<VerifySweep | null>(null);
 
-  // Reload the newest audit page and the executions list on mount, when the
-  // WebSocket announces an entry, and when an undo finishes (that covers a dropped socket).
+  // Reload the newest page on mount, when the WebSocket announces an entry, and
+  // when an undo finishes (that covers a dropped socket).
   const undoRunning = undoingId !== null || sessionUndoingId !== null;
   useEffect(() => {
-    if (undoRunning) return;
-    void load().catch(() => undefined);
-    void loadExecutions().catch(() => undefined);
-  }, [load, loadExecutions, lastAppended, undoRunning]);
+    if (!undoRunning) void load().catch(() => undefined);
+  }, [load, lastAppended, undoRunning]);
 
   const executions = useMemo(() => {
     const proposalSessions: Record<string, string | null> = {};
     for (const [id, record] of Object.entries(proposals)) proposalSessions[id] = record.proposal.session_id;
     return listExecutions({ entries, executions: storeExecutions, undoneIds, proposalSessions });
   }, [entries, storeExecutions, undoneIds, proposals]);
-
   const sessionTarget = useMemo(() => sessionUndoTarget(executions, openSessionId), [executions, openSessionId]);
 
   const eventTypes = useMemo(() => [...new Set(entries.map((entry) => entry.event))].sort(), [entries]);
@@ -148,9 +146,10 @@ export function AuditUndo() {
             />
             {executions.length > 0 ? (
               <ul className="m-0 list-none p-0">
-                {executions.map((execution) => (
+                {executions.map((execution, index) => (
                   <ExecutionRow
                     key={execution.id}
+                    rowMotion={executionMotion(index)}
                     execution={execution}
                     restored={restored[execution.id] ?? null}
                     undoing={undoingId === execution.id}
@@ -162,7 +161,7 @@ export function AuditUndo() {
               </ul>
             ) : (
               <p className="m-0 px-4 pb-3 pt-1 text-sm text-text-dim">
-                Nothing has been executed yet.
+                {hasMore ? "No executions in the loaded entries." : "Nothing has been executed yet."}
               </p>
             )}
           </PaneSection>

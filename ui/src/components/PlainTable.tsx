@@ -1,4 +1,6 @@
+import { motion } from "framer-motion";
 import type { KeyboardEvent, ReactNode } from "react";
+import { useListMotion } from "@/components/motion/list";
 import { cn } from "@/lib/utils";
 
 export interface PlainColumn<T> {
@@ -21,6 +23,12 @@ export interface PlainTableProps<T> {
   onSelect?: (row: T) => void;
   /** Extra classes for one row, e.g. to mark it. */
   rowClassName?: (row: T) => string | undefined;
+  /**
+   * Row motion, opt-in. "enter": rows stagger in on first show and new
+   * rows slide in (big tables). "layout": also slide existing rows to their
+   * new place when rows are added above them (short lists only).
+   */
+  motionRows?: "enter" | "layout";
   className?: string;
 }
 
@@ -36,8 +44,10 @@ export function PlainTable<T>({
   selectedKey,
   onSelect,
   rowClassName,
+  motionRows,
   className,
 }: PlainTableProps<T>) {
+  const rowMotion = useListMotion({ layout: motionRows === "layout", enter: motionRows !== undefined });
   return (
     <table className={cn("w-full table-fixed border-collapse text-sm", className)}>
       <caption className="sr-only">{caption}</caption>
@@ -63,13 +73,14 @@ export function PlainTable<T>({
         </tr>
       </thead>
       <tbody>
-        {rows.map((row) => {
+        {rows.map((row, index) => {
           const key = rowKey(row);
           const selected = selectedKey === key;
           const interactive = onSelect !== undefined;
           return (
-            <tr
+            <motion.tr
               key={key}
+              {...(motionRows === undefined ? {} : rowMotion(index))}
               aria-selected={interactive ? selected : undefined}
               tabIndex={interactive ? 0 : undefined}
               onClick={interactive ? () => onSelect(row) : undefined}
@@ -102,7 +113,7 @@ export function PlainTable<T>({
                   {column.cell(row)}
                 </td>
               ))}
-            </tr>
+            </motion.tr>
           );
         })}
       </tbody>

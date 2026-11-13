@@ -1,8 +1,10 @@
 import { Books, MagnifyingGlass, ShieldCheck, ShieldWarning, X } from "@phosphor-icons/react";
+import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import type { Doc, DocTrust, KnowledgeHit, ScanFinding } from "@contracts/schemas";
 import { EmptyState } from "@/components/EmptyState";
 import { DropZone } from "@/components/knowledge/DropZone";
+import { useListMotion } from "@/components/motion/list";
 import { FindingsList } from "@/components/knowledge/FindingsList";
 import { RedactedText, TokenText } from "@/components/knowledge/RedactedText";
 import { type PlainColumn, PlainTable } from "@/components/PlainTable";
@@ -72,6 +74,7 @@ function useKnowledgeSearch(query: string): { hits: KnowledgeHit[] | null; searc
 }
 
 function SearchResults({ query, hits, searching }: { query: string; hits: KnowledgeHit[] | null; searching: boolean }) {
+  const rowMotion = useListMotion();
   if (hits === null) {
     return <p className="m-0 px-4 py-3 text-sm text-text-dim">{searching ? "Searching" : "Type to search."}</p>;
   }
@@ -87,8 +90,12 @@ function SearchResults({ query, hits, searching }: { query: string; hits: Knowle
   }
   return (
     <ol className="m-0 flex list-none flex-col p-0">
-      {hits.map((hit) => (
-        <li key={hit.chunk_id} className="flex flex-col gap-1.5 border-b border-line px-4 py-3 last:border-b-0">
+      {hits.map((hit, index) => (
+        <motion.li
+          key={hit.chunk_id}
+          {...rowMotion(index)}
+          className="flex flex-col gap-1.5 border-b border-line px-4 py-3 last:border-b-0"
+        >
           <div className="flex items-center gap-2">
             <span className="truncate font-mono text-sm text-text">{hit.filename}</span>
             <Tag tone={hit.trust === "untrusted" ? "ember" : "neutral"}>{hit.trust}</Tag>
@@ -99,7 +106,7 @@ function SearchResults({ query, hits, searching }: { query: string; hits: Knowle
           <p className="m-0 line-clamp-3 whitespace-pre-wrap break-words font-mono text-sm text-text-dim">
             <TokenText text={hit.text} />
           </p>
-        </li>
+        </motion.li>
       ))}
     </ol>
   );
@@ -249,6 +256,7 @@ export function Knowledge() {
               columns={DOC_COLUMNS}
               rows={docs}
               rowKey={(doc) => doc.id}
+              motionRows="layout"
               selectedKey={searchOpen ? null : (selected?.id ?? null)}
               onSelect={(doc) => {
                 setSelectedId(doc.id);

@@ -23,7 +23,7 @@ export function SuggestionChips({ className }: { className?: string }) {
           disabled={running}
           // api.ts shows the error toast with its code.
           onClick={() => void runPrompt(text).catch(() => undefined)}
-          className="inline-flex min-h-9 max-w-full cursor-pointer items-center gap-2 rounded-card border border-sun-gold/50 bg-sun-gold/10 px-3 py-1.5 text-left text-sm font-medium text-text transition-colors duration-150 hover:bg-sun-gold/20 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-9 max-w-full cursor-pointer items-center gap-2 rounded-card border border-sun-gold/50 bg-sun-gold/10 px-3 py-1.5 text-left motion-press text-sm font-medium text-text hover:bg-sun-gold/20 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Sparkle size={16} weight="fill" className="shrink-0 text-sun-gold" aria-hidden="true" />
           {text}

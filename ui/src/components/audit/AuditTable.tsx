@@ -1,8 +1,9 @@
 import { Check, Copy, LinkBreak, SealCheck } from "@phosphor-icons/react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AuditEntry } from "@contracts/schemas";
 import { outcomeOf } from "@/components/audit/model";
+import { PresenceSpan, useSwapMotion } from "@/components/motion/Swap";
 import { type PlainColumn, PlainTable } from "@/components/PlainTable";
 import { Tag } from "@/components/Tag";
 import { formatNumber, formatTime, shortHash } from "@/lib/format";
@@ -13,8 +14,6 @@ import { DURATION, EASE, ms, secs } from "@/theme/motion";
 /** PlainTable's header (h-9) and row (h-10) heights, px: the fallback when nothing is rendered to measure. */
 const HEADER_PX = 36;
 const ROW_PX = 40;
-/** How long the copy button shows its check. */
-const COPIED_MS = 1200;
 
 /** One Verify press and what GET /api/audit/verify answered. */
 export interface VerifySweep {
@@ -37,12 +36,28 @@ function markOf(seq: number, sweep: VerifySweep | null): Mark {
   return seq < sweep.badSeq ? "ok" : null;
 }
 
+/** The copy icon morphs into a check and back: a cross-fade with a small scale. */
+export function CopyMorphIcon({ copied }: { copied: boolean }) {
+  const morph = useSwapMotion("pop", DURATION.copyMorph);
+  return (
+    <AnimatePresence mode="popLayout" initial={false}>
+      <PresenceSpan key={copied ? "copied" : "copy"} className="inline-flex" {...morph}>
+        {copied ? (
+          <Check size={14} weight="bold" className="text-ok" aria-hidden="true" />
+        ) : (
+          <Copy size={14} aria-hidden="true" />
+        )}
+      </PresenceSpan>
+    </AnimatePresence>
+  );
+}
+
 function CopyHash({ hash }: { hash: string }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), COPIED_MS);
+    const timer = window.setTimeout(() => setCopied(false), ms(DURATION.copiedHold));
     return () => window.clearTimeout(timer);
   }, [copied]);
 
@@ -61,13 +76,9 @@ function CopyHash({ hash }: { hash: string }) {
       onClick={() => void copy()}
       aria-label={copied ? "Hash copied" : "Copy full hash"}
       title={hash}
-      className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent text-text-dim transition-colors hover:bg-bg-2 hover:text-text"
+      className="motion-press relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent text-text-dim hover:bg-bg-2 hover:text-text"
     >
-      {copied ? (
-        <Check size={14} weight="bold" className="text-ok" aria-hidden="true" />
-      ) : (
-        <Copy size={14} aria-hidden="true" />
-      )}
+      <CopyMorphIcon copied={copied} />
     </button>
   );
 }
@@ -212,6 +223,8 @@ export function AuditTable({ entries, sweep = null }: AuditTableProps) {
         columns={columns}
         rows={entries}
         rowKey={(entry) => String(entry.seq)}
+        // Up to a page of rows: stagger and slide-in only, no per-row layout.
+        motionRows="enter"
         rowClassName={(entry) => (markOf(entry.seq, sweep) === "bad" ? "bg-danger/10" : undefined)}
       />
       {animate && window_ !== null ? (
