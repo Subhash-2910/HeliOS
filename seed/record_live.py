@@ -1,7 +1,7 @@
 """Record a real LIVE agent run (spec 2.5).
 
 Drives the real app in-process (routes, Solar Shield, knowledge index, the reviewer) with the
-Anthropic provider from .env / the environment, then writes what was recorded:
+provider from .env / the environment (HELIOS_LLM_PROVIDER), then writes what was recorded:
 
   --first-run-out PATH   the run's LLM cost as a WorkflowFirstRun (calls, cost_inr, duration_ms, model,
                          recorded_at). `python helios.py seed` stores it as the Sun Chariot workflow's
@@ -15,7 +15,9 @@ Without an output flag it only prints the run, so no fixture is overwritten by a
   python seed/record_live.py "Clean up duplicate customer records and prepare a report" \
       --replay-out fixtures/replays/dedupe_injected.json
 
-Needs HELIOS_LLM_MODEL and HELIOS_LLM_API_KEY. Every call is billed to that key: set a spend limit first.
+Needs HELIOS_LLM_MODEL, plus HELIOS_LLM_API_KEY for the anthropic provider. The claude_cli provider needs no key
+(it uses a Claude subscription: HELIOS_LLM_PROVIDER=claude_cli HELIOS_LLM_MODEL=sonnet). API calls are billed to the
+key: set a spend limit first.
 """
 
 from __future__ import annotations
@@ -90,7 +92,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.replay_out and args.replay_out.name == "monthly_report_first_run.json":
         ap.error("monthly_report_first_run.json holds first-run metrics: use --first-run-out for it")
     _load_dotenv()
-    missing = [v for v in ("HELIOS_LLM_MODEL", "HELIOS_LLM_API_KEY") if not os.environ.get(v)]
+    needs_key = os.environ.get("HELIOS_LLM_PROVIDER", "anthropic") == "anthropic"
+    missing = [v for v in ("HELIOS_LLM_MODEL", "HELIOS_LLM_API_KEY" if needs_key else "") if v and not os.environ.get(v)]
     if missing:
         print(f"set {', '.join(missing)} in .env or the environment (LIVE mode needs a model and key)",
               file=sys.stderr)
