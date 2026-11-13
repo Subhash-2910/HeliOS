@@ -15,8 +15,8 @@ agent, **low** leaves stale state.
 | 1 | Approving a SQL hold runs the SQL twice (HeliOS executes it, then the hook lets the agent run it) | high | reproduced | engine |
 | 2 | Denying a SQL hold in the gate leaves its proposal approvable; it can still execute | high | reproduced | engine |
 | 3 | SQL holds never expire; they stay in the review queue | low | reproduced | engine |
-| 4 | Untrusted content past the hook's 64 KB excerpt is never scanned, so the session is not labelled | medium | from code | connectors |
-| 5 | If the PostToolUse report fails, the untrusted label is lost (fails open for labels) | medium | from code | connectors / engine |
+| 4 | Untrusted content past the hook's 64 KB excerpt is never scanned, so the session is not labelled | medium | **fixed** (hook sends overlapping chunks) | connectors |
+| 5 | If the PostToolUse report fails, the untrusted label is lost (fails open for labels) | medium | **reduced** (hook retries once); engine part open | connectors / engine |
 | 6 | An approval is reusable for identical calls until the hold's original expiry, which starts at the hold, not the approval | low | from code | engine |
 | 7 | Only the event loop's blocking keeps two approvals of one proposal apart; nothing guards it explicitly | low (latent) | from code | executor |
 | 8 | Gate routes run in a thread pool and share the app's single SQLite connection with the async routes | low (latent) | from code | engine |
@@ -115,7 +115,11 @@ Labels only accumulate. They are keyed on the agent's own `session_ref`, and not
 Labels from `Check.reads` are added before the decision, so a read that is then held or denied still
 labels the session. That errs on the safe side.
 
-### Finding 4: untrusted content past 64 KB is never scanned (medium, from code)
+### Finding 4: untrusted content past 64 KB is never scanned (medium, fixed)
+
+**Fixed:** the hook now sends the whole output as overlapping 64 KB excerpts (1 KB overlap, up to 16,
+head plus tail beyond that). Checked live: an 84 KB README with the instruction at the end labels the
+session `untrusted_in`. Output past about 1 MB keeps only its head and tail.
 
 `untrusted_in` from a file read comes only from `POST /api/gate/result`, which scans
 `output_excerpt`. The Claude Code hook sends the first 64 KB. A README with 64 KB of harmless text
@@ -127,7 +131,9 @@ Fix (connectors): send the whole output in overlapping 64 KB chunks (each one a 
 same action), up to a cap, and say in the excerpt when the cap cut it short. The engine can then
 label a cut-short result untrusted.
 
-### Finding 5: a lost PostToolUse report loses the label (medium, from code)
+### Finding 5: a lost PostToolUse report loses the label (medium, reduced)
+
+**Reduced:** the hook now retries each report once within its 3 s budget. The engine-side part below is open.
 
 The post hook never blocks and gives the report 3 s. If HeliOS is slow or briefly down, the report
 is dropped and the untrusted label with it. The next call is judged on a clean session. For
