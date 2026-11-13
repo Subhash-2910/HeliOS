@@ -5,6 +5,7 @@ import { Toaster } from "@/components/shell/Toaster";
 import { type ReducedMotionSetting, useSettingsStore } from "@/lib/store";
 import { Agent } from "@/screens/Agent";
 import { AuditUndo } from "@/screens/AuditUndo";
+import { Interceptor } from "@/screens/Interceptor";
 import { Knowledge } from "@/screens/Knowledge";
 import { Scoreboard } from "@/screens/Scoreboard";
 import { Workflows } from "@/screens/Workflows";
@@ -28,6 +29,7 @@ export function App() {
             <Route index element={<Navigate to="/agent" replace />} />
             <Route path="knowledge" element={<Knowledge />} />
             <Route path="agent" element={<Agent />} />
+            <Route path="interceptor" element={<Interceptor />} />
             <Route path="workflows" element={<Workflows />} />
             <Route path="scoreboard" element={<Scoreboard />} />
             <Route path="audit" element={<AuditUndo />} />
