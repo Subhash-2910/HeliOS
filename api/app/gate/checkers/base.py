@@ -53,6 +53,9 @@ class Context:
     cwd: Path                       # resolved project root
     labels: SessionLabels = field(default_factory=lambda: SessionLabels(untrusted_in=[], sensitive_in=[]))
     session_ref: str = ""
+    # MCP calls: the pinned tool's manifest entry (mcp_tool_pins), when the proxy declared one.
+    tool_role: str | None = None          # read | write | egress
+    tool_visibility: str | None = None    # public | private (where an egress tool's output shows)
 
     @property
     def allowed_domains(self) -> list[str]:
