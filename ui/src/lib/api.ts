@@ -23,6 +23,7 @@ import type {
   InterceptorSubmitRequest,
   KillResponse,
   KnowledgeSearchResponse,
+  PolicyResponse,
   PostMessageRequest,
   ProposalBundle,
   RunAccepted,
@@ -31,6 +32,7 @@ import type {
   SignedApproval,
   SuiteSummary,
   UndoResponse,
+  UpdatePolicyRequest,
   WorkflowListResponse,
   WorkflowRunRequest,
   WorkflowRunResponse,
@@ -196,9 +198,6 @@ async function request<T>(
 
 type CallOptions = Pick<RequestOptions, "silent" | "signal">;
 
-/** Policy JSON has no named type in the contract yet. */
-export type PolicyDocument = Record<string, unknown>;
-
 export const api = {
   health: (o?: CallOptions) => request<HealthResponse>("GET", "/api/health", o),
 
@@ -273,9 +272,9 @@ export const api = {
   verifyAudit: (o?: CallOptions) => request<AuditVerifyResponse>("GET", "/api/audit/verify", o),
 
   // P1
-  getPolicy: (o?: CallOptions) => request<PolicyDocument>("GET", "/api/policy", o),
-  putPolicy: (body: PolicyDocument, o?: CallOptions) =>
-    request<PolicyDocument>("PUT", "/api/policy", { ...o, body }),
+  getPolicy: (o?: CallOptions) => request<PolicyResponse>("GET", "/api/policy", o),
+  putPolicy: (body: UpdatePolicyRequest, o?: CallOptions) =>
+    request<PolicyResponse>("PUT", "/api/policy", { ...o, body }),
   interceptorSubmit: (body: InterceptorSubmitRequest, o?: CallOptions) =>
     request<ProposalBundle>("POST", "/api/interceptor/submit", { ...o, body }),
 

@@ -4,6 +4,7 @@ import {
   Eye,
   FlowArrow,
   GridFour,
+  Sliders,
   type Icon,
   Robot,
 } from "@phosphor-icons/react";
@@ -33,7 +34,18 @@ export const AUDIT_SCREEN: ScreenLink = {
   icon: ClockCounterClockwise,
 };
 
-export const ALL_SCREENS: readonly ScreenLink[] = [...DEMO_SCREENS, AUDIT_SCREEN];
+/** Risk weights and table sensitivity: a judge and Q&A tool, not a demo beat. */
+export const POLICY_SCREEN: ScreenLink = {
+  id: "policy",
+  label: "Policy",
+  path: "/policy",
+  icon: Sliders,
+};
+
+/** Below the dock's divider, in order. */
+export const UTILITY_SCREENS: readonly ScreenLink[] = [POLICY_SCREEN, AUDIT_SCREEN];
+
+export const ALL_SCREENS: readonly ScreenLink[] = [...DEMO_SCREENS, ...UTILITY_SCREENS];
 
 /** "⌘" on Apple devices, "Ctrl" elsewhere. */
 export const MOD_KEY: string = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
