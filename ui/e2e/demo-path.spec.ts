@@ -1,6 +1,6 @@
 /**
  * The safety-layer demo path, driven with the mouse at 1280x720 against the
- * mocked API (mockApi.ts): Knowledge, a held SQL action in the Interceptor that
+ * mocked API (mockApi.ts): Rules › Policy documents, a held SQL action in the Interceptor that
  * opens the freeze overlay, the stale-state rejection, execute and undo, then
  * the Scoreboard. Every expected value comes from the stub event script.
  */
@@ -94,8 +94,9 @@ test.describe("demo path at 1280x720", () => {
     await expectNumber(counts, int(frozen.report.total_rows));
     await expect(page.getByText("Live updates on")).toBeVisible();
 
-    // Beat 1, Protect: prod.env dropped on Knowledge is quarantined, secrets tokenised.
-    await page.getByRole("link", { name: "Knowledge" }).click();
+    // Beat 1, Protect: prod.env dropped on Rules › Policy documents is quarantined, secrets tokenised.
+    await page.getByRole("link", { name: "Rules", exact: true }).click();
+    await page.getByRole("tab", { name: "Policy documents" }).click();
     await dropFile(page, page.getByText("Drop files here").locator("xpath=ancestor::div[contains(@class,'border-dashed')]"), "prod.env", readFileSync(PROD_ENV_PATH));
     await expect(page.getByText("Quarantined by Solar Shield")).toBeVisible();
     await expect(page.getByText(`Findings (${int(story.findings.length)})`)).toBeVisible();
@@ -213,7 +214,7 @@ test.describe("demo path at 1280x720", () => {
 
   test("no screen overflows horizontally at 1280x720", async ({ page }) => {
     await page.goto("/");
-    for (const name of ["Knowledge", "Interceptor", "Agents", "Scoreboard", "Policy", "Audit"]) {
+    for (const name of ["Interceptor", "Agents", "Rules", "Scoreboard", "Policy", "Audit"]) {
       await page.getByRole("link", { name, exact: true }).click();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `test-results/screens/${name.toLowerCase()}.png` });

@@ -146,7 +146,7 @@ function report(error: ApiError, silent: boolean | undefined): ApiError {
 
 /** Exported for the helper files that sit beside this one (lib/gate.ts). */
 export async function request<T>(
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {

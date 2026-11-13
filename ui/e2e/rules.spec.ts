@@ -68,14 +68,134 @@ test.describe("rules screen", () => {
     await expect(page.getByRole("dialog")).toBeVisible();
   });
 
-  test("settings are shown read-only with a note", async ({ page }) => {
+  test("three sub-tabs, keyboard accessible, kept in the URL", async ({ page }) => {
     await page.goto("/rules");
+    const tabs = page.getByRole("tablist", { name: "Rules" });
+    await expect(tabs.getByRole("tab", { name: "Built-in rules" })).toHaveAttribute("aria-selected", "true");
+    await tabs.getByRole("tab", { name: "Built-in rules" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(/\?tab=custom$/);
+    await expect(tabs.getByRole("tab", { name: "Your rules" })).toBeFocused();
+    await expect(page.getByText("Your rules are fixed patterns too.")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(/\?tab=documents$/);
+    await expect(page.getByText("secrets never leave", { exact: false })).toBeVisible();
+    await expect(page.getByText("Drop files here")).toBeVisible();
+    await page.keyboard.press("Home");
+    await expect(page.getByText("Every rule is a fixed rule, not AI.")).toBeVisible();
+    // The old Knowledge route lands on the documents tab.
+    await page.goto("/knowledge");
+    await expect(page).toHaveURL(/\/rules\?tab=documents$/);
+    await expect(page.getByRole("link", { name: "Knowledge" })).toHaveCount(0);
+  });
+
+  test("add a rule, toggle it and delete it", async ({ page }) => {
+    await page.goto("/rules?tab=custom");
+    await expect(page.getByText("No rules of your own yet")).toBeVisible();
+    const form = page.getByTestId("add-rule-form");
+    await form.getByLabel("Target").selectOption("path");
+    await expect(form.getByLabel("Pattern")).toHaveAttribute("placeholder", "infra/prod/**");
+    await form.getByLabel("Name").fill("Production infra is off limits");
+    await form.getByLabel("Pattern").fill("infra/prod/**");
+    await form.getByLabel("Decision").selectOption("block");
+    await form.getByLabel("Reason").fill("Agents never change production infrastructure.");
+    await form.getByRole("button", { name: "Add rule" }).click();
+    const rule = page.getByTestId("custom-rule");
+    await expect(rule).toHaveCount(1);
+    await expect(rule.getByText("infra/prod/**")).toBeVisible();
+    await expect(rule.getByText("Blocked", { exact: true })).toBeVisible();
+    await expect(rule.getByText("from form")).toBeVisible();
+    expect(mock.rules[0]?.target).toBe("path");
+
+    await rule.getByRole("switch").click();
+    await expect(rule).toHaveAttribute("data-enabled", "false");
+    expect(mock.rules[0]?.enabled).toBe(false);
+
+    await rule.getByRole("button", { name: "Delete Production infra is off limits" }).click();
+    await rule.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.getByTestId("custom-rule")).toHaveCount(0);
+    expect(mock.rules).toEqual([]);
+  });
+
+  test("a server error on a field shows on that field", async ({ page }) => {
+    await page.goto("/rules?tab=custom");
+    const form = page.getByTestId("add-rule-form");
+    await form.getByLabel("Name").fill("Bad");
+    await form.getByLabel("Pattern").fill("*");
+    await form.getByLabel("Reason").fill("why");
+    await page.route("http://localhost:8000/api/gate/rules", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 422,
+            contentType: "application/json",
+            body: JSON.stringify({ error: { code: "VALIDATION", message: "pattern matches everything", details: { field: "pattern" } } }),
+          })
+        : route.fallback(),
+    );
+    await form.getByRole("button", { name: "Add rule" }).click();
+    await expect(form.locator("#rule-pattern-error")).toContainText("pattern matches everything");
+    await expect(form.getByLabel("Pattern")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  test("upload a rules file, and see per-rule errors for a bad one", async ({ page }) => {
+    await page.goto("/rules?tab=custom");
+    await expect(page.getByRole("button", { name: "Upload rules file" })).toBeVisible();
+    const good = {
+      rules: [
+        { name: "No cluster deletes", target: "command", pattern: "kubectl delete *", decision: "hold", reason: "Needs a person." },
+        { name: "PRs need a person", target: "tool", pattern: "mcp__github__create_pull_request", decision: "hold", reason: "A person opens PRs." },
+      ],
+    };
+    await page.getByTestId("rules-file-input").setInputFiles({
+      name: "team-rules.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(good)),
+    });
+    await expect(page.getByTestId("rules-upload-result")).toContainText("Imported 2 rules");
+    await expect(page.getByTestId("custom-rule")).toHaveCount(2);
+    await expect(page.getByTestId("custom-rule").first().getByText("from file")).toBeVisible();
+    expect(mock.ruleImports.at(-1)?.format).toBe("json");
+    expect(mock.ruleImports.at(-1)?.replace).toBe(false);
+
+    const bad = [{ name: "Missing pattern", target: "path", decision: "block", reason: "x" }];
+    await page.getByLabel("Replace rules from earlier files").check();
+    await page.getByTestId("rules-file-input").setInputFiles({
+      name: "bad.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(bad)),
+    });
+    await expect(page.getByTestId("import-error")).toHaveText(["Rule #0 · pattern: is required"]);
+    expect(mock.ruleImports.at(-1)?.replace).toBe(true);
+    await expect(page.getByTestId("custom-rule")).toHaveCount(2);
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download example file" }).click();
+    expect((await download).suggestedFilename()).toBe("helios-rules.example.yaml");
+  });
+
+  test("settings save only the changed keys", async ({ page }) => {
+    await page.goto("/rules?tab=custom");
     const settings = page.getByTestId("gate-settings");
-    await expect(page.getByText("The policy API does not expose these keys yet", { exact: false })).toBeVisible();
-    await expect(settings.locator('[data-setting="protected_paths"]').getByText(".git", { exact: true })).toBeVisible();
-    await expect(settings.locator('[data-setting="allowed_domains"]').getByText("github.com", { exact: true })).toBeVisible();
-    await expect(settings.locator('[data-setting="mass_delete_files"]')).toContainText("Mass-delete limit");
-    await expect(settings.getByRole("textbox")).toHaveCount(0);
+    const domains = settings.locator('[data-setting="allowed_domains"]');
+    await expect(domains.getByText("github.com", { exact: true })).toBeVisible();
+    await domains.getByRole("textbox").fill("api.example.com");
+    await domains.getByRole("button", { name: "Add to Allowed domains" }).click();
+    await domains.getByRole("button", { name: "Remove pypi.org" }).click();
+    await settings.locator("#setting-mass_delete_files").fill("25");
+    await settings.getByRole("button", { name: "Save settings" }).click();
+    await expect(settings.getByText("Saved.", { exact: false })).toBeVisible();
+    expect(mock.gatePolicyPatches).toEqual([
+      {
+        allowed_domains: ["github.com", "registry.npmjs.org", "localhost", "127.0.0.1", "api.example.com"],
+        mass_delete_files: 25,
+      },
+    ]);
+
+    // A 422 lands on its field.
+    await settings.locator("#setting-hold_ttl_seconds").fill("5");
+    await settings.getByRole("button", { name: "Save settings" }).click();
+    await expect(settings.locator("#setting-hold_ttl_seconds-error")).toContainText("30 to 3600");
+    expect(mock.gatePolicyPatches.at(-1)).toEqual({ hold_ttl_seconds: 5 });
     expect(mock.policyUpdates).toEqual([]);
   });
 
@@ -113,5 +233,13 @@ test.describe("rules screen", () => {
     expect(overflow).toBeLessThanOrEqual(0);
     await page.getByTestId("try-example").filter({ hasText: "rm -rf ." }).click();
     await expect(page.getByTestId("try-result").getByText("Needs you", { exact: true })).toBeVisible();
+    for (const tab of ["custom", "documents"]) {
+      await page.goto(`/rules?tab=${tab}`);
+      await expect(page.getByRole("tab", { selected: true })).toBeVisible();
+      const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(wide).toBeLessThanOrEqual(0);
+    }
   });
 });

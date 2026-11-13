@@ -9,7 +9,6 @@ import { Desktop } from "@/screens/Desktop";
 import { Interceptor } from "@/screens/Interceptor";
 import { Lab } from "@/screens/Lab";
 import { LabFreeze } from "@/screens/LabFreeze";
-import { Knowledge } from "@/screens/Knowledge";
 import { Policy } from "@/screens/Policy";
 import { Rules } from "@/screens/Rules";
 import { Scoreboard } from "@/screens/Scoreboard";
@@ -32,10 +31,11 @@ export function App() {
           {/* Outside the shell: a <Navigate> held in the screen transition's exit
               would fire again on every later location change and bounce back here. */}
           <Route index element={<Navigate to="/interceptor" replace />} />
+          {/* Knowledge left the dock: its documents live under Rules › Policy documents. */}
+          <Route path="knowledge" element={<Navigate to="/rules?tab=documents" replace />} />
           {/* Paths match components/shell/nav.ts. */}
           <Route element={<DesktopShell />}>
             <Route path="desktop" element={<Desktop />} />
-            <Route path="knowledge" element={<Knowledge />} />
             <Route path="agents" element={<Agents />} />
             <Route path="rules" element={<Rules />} />
             <Route path="interceptor" element={<Interceptor />} />
