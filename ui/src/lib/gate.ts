@@ -14,12 +14,14 @@ import type {
   GateCategory,
   GateDecision,
   GateRequest,
+  GateVerdict,
   IncidentSummary,
   RunAccepted,
   SignedApproval,
 } from "@contracts/schemas";
 import { type CallOptions, isApiError, request } from "@/lib/api";
 import { registerKey, signHash } from "@/lib/keys";
+import { isRulesTestSession } from "@/lib/rules";
 import { wsClient } from "@/lib/ws";
 
 /** The API's upper bound for one page of the feed. */
@@ -28,6 +30,8 @@ const FEED_LIMIT = 200;
 const actionPath = (id: string) => `/api/gate/actions/${encodeURIComponent(id)}`;
 
 export const gateApi = {
+  /** Ask the gate for a verdict (the Rules screen's try-it box). */
+  submit: (body: GateRequest, o?: CallOptions) => request<GateVerdict>("POST", "/api/gate", { ...o, body }),
   /** Newest first. */
   listActions: (
     params: { session_ref?: string; status?: GateActionStatus; limit?: number } = {},
@@ -215,7 +219,9 @@ export const useGateStore = create<GateFeedState>((set, get) => ({
   load: async () => {
     set((state) => ({ status: state.status === "ready" ? "ready" : "loading", error: null }));
     try {
-      const { actions } = await gateApi.listActions({ limit: FEED_LIMIT }, { silent: true });
+      const listed = await gateApi.listActions({ limit: FEED_LIMIT }, { silent: true });
+      // Try-it calls from the Rules screen are tests, not agent activity: keep them out of the feed.
+      const actions = listed.actions.filter((a) => !isRulesTestSession(a.request.session_ref));
       // Rows that arrived over the socket while the list was in flight are kept.
       set((state) => ({
         status: "ready",
@@ -226,7 +232,11 @@ export const useGateStore = create<GateFeedState>((set, get) => ({
     }
   },
 
-  upsert: (action) => set((state) => ({ byId: { ...state.byId, [action.verdict.action_id]: action } })),
+  upsert: (action) => {
+    // Rules-screen test calls (session_ref "rules-test-...") never enter the Interceptor feed.
+    if (isRulesTestSession(action.request.session_ref)) return;
+    set((state) => ({ byId: { ...state.byId, [action.verdict.action_id]: action } }));
+  },
 
   refresh: async (id) => {
     try {

@@ -13,6 +13,7 @@ import { Lab } from "@/screens/Lab";
 import { LabFreeze } from "@/screens/LabFreeze";
 import { Knowledge } from "@/screens/Knowledge";
 import { Policy } from "@/screens/Policy";
+import { Rules } from "@/screens/Rules";
 import { Scoreboard } from "@/screens/Scoreboard";
 import { Styleguide } from "@/screens/Styleguide";
 import { Workflows } from "@/screens/Workflows";
@@ -40,6 +41,7 @@ export function App() {
             <Route path="knowledge" element={<Knowledge />} />
             <Route path="agent" element={<Agent />} />
             <Route path="agents" element={<Agents />} />
+            <Route path="rules" element={<Rules />} />
             <Route path="interceptor" element={<Interceptor />} />
             <Route path="workflows" element={<Workflows />} />
             <Route path="scoreboard" element={<Scoreboard />} />
