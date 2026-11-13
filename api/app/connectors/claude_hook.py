@@ -11,7 +11,8 @@ Safety rules:
   its own prompt. Never a silent allow. Every path prints one JSON object and exits 0 (in Claude
   Code a non-zero exit other than 2 lets the call through).
 - A held call waits for a human until the time budget runs out, then is denied as pending review.
-- `post` never blocks and never prints.
+- `post` never blocks and never prints. It sends the whole output as overlapping 64 KB excerpts
+  (up to 16), so a hidden instruction past the first 64 KB is still scanned.
 
 Environment:
     HELIOS_API_URL               default http://127.0.0.1:8000
@@ -36,7 +37,9 @@ from typing import Any, TextIO
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
 AGENT = {"kind": "claude_code", "name": "Claude Code"}
-MAX_EXCERPT_BYTES = 64 * 1024
+MAX_EXCERPT_BYTES = 64 * 1024  # per GateResult (contracts/api.md)
+CHUNK_OVERLAP_BYTES = 1024
+MAX_CHUNKS = 16  # up to about 1 MB of output is scanned in full
 GATE_TIMEOUT_SECONDS = 15.0  # SQL verdicts run the Eye's dry run; everything else is fast
 POST_TIMEOUT_SECONDS = 3.0  # Claude Code kills PostToolUse hooks after 10 s
 
@@ -186,25 +189,45 @@ def _recall(hook: Mapping[str, Any], env: Mapping[str, str]) -> str | None:
         return None
 
 
-def excerpt(output: Any) -> str:
+def chunks(output: Any) -> list[str]:
+    """The whole output as 64 KB excerpts, so a hidden instruction past the first 64 KB is still
+    scanned. Neighbouring chunks overlap by CHUNK_OVERLAP_BYTES, so any shorter text lies whole in
+    one chunk. Past MAX_CHUNKS, the head chunks and the last chunk are sent (padding usually puts
+    the instruction at the end)."""
     text = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
     raw = text.encode("utf-8")
     if len(raw) <= MAX_EXCERPT_BYTES:
-        return text
-    return raw[:MAX_EXCERPT_BYTES].decode("utf-8", errors="ignore")
+        return [text]
+    step, parts, start = MAX_EXCERPT_BYTES - CHUNK_OVERLAP_BYTES, [], 0
+    while True:
+        parts.append(raw[start:start + MAX_EXCERPT_BYTES])
+        if start + MAX_EXCERPT_BYTES >= len(raw):
+            break
+        start += step
+    if len(parts) > MAX_CHUNKS:
+        parts = parts[:MAX_CHUNKS - 1] + [raw[-MAX_EXCERPT_BYTES:]]
+    return [p.decode("utf-8", errors="ignore") for p in parts]
 
 
 def post(hook: Any, env: Mapping[str, str]) -> None:
     if not isinstance(hook, dict) or not isinstance(hook.get("tool_name"), str):
         return
     session = hook.get("session_id")
-    result = {"action_id": _recall(hook, env), "session_ref": session if isinstance(session, str) else "",
-              "tool": hook["tool_name"], "output_excerpt": excerpt(hook.get("tool_response", ""))}
+    base_result = {"action_id": _recall(hook, env), "session_ref": session if isinstance(session, str) else "",
+                   "tool": hook["tool_name"]}
     base = env.get("HELIOS_API_URL", DEFAULT_API_URL).rstrip("/")
-    try:
-        _call("POST", f"{base}/api/gate/result", result, timeout=POST_TIMEOUT_SECONDS)
-    except GateUnavailable:
-        pass
+    deadline = time.monotonic() + POST_TIMEOUT_SECONDS
+    for part in chunks(hook.get("tool_response", "")):
+        for _attempt in range(2):  # one retry, so a brief hiccup does not lose the label
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            try:
+                _call("POST", f"{base}/api/gate/result", {**base_result, "output_excerpt": part},
+                      timeout=remaining)
+                break
+            except GateUnavailable:
+                continue
 
 
 # --- entry point --------------------------------------------------------------------------
