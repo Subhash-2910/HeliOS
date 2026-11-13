@@ -129,9 +129,27 @@ def expire_due(c: sqlite3.Connection) -> None:
     due = c.execute("SELECT id, verdict FROM gate_actions WHERE status = 'held' AND expires_at IS NOT NULL"
                     " AND expires_at <= ?", (now,)).fetchall()
     for r in due:
-        if json.loads(r["verdict"]).get("proposal_id"):
-            continue   # SQL holds follow their proposal (see _sync_sql)
+        proposal_id = json.loads(r["verdict"]).get("proposal_id")
+        if proposal_id:
+            if _sql_hold_rearmed(c, r["id"], proposal_id, now):
+                continue
+            p = c.execute("SELECT status FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
+            if p is not None and p["status"] in ("approved", "executed", "killed"):
+                continue   # decided on the proposals route: _sync_sql mirrors it
         _set_status(c, r["id"], "expired", "system")
+
+
+def _sql_hold_rearmed(c: sqlite3.Connection, action_id: str, proposal_id: str, now: str) -> bool:
+    """A preview re-arms the proposal with a new window: copy it and keep the hold."""
+    p = c.execute("SELECT expires_at FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
+    if p is None or not p["expires_at"] or p["expires_at"] <= now:
+        return False
+    verdict = json.loads(c.execute("SELECT verdict FROM gate_actions WHERE id = ?", (action_id,)).fetchone()[0])
+    verdict["expires_at"] = p["expires_at"]   # the feed reads the expiry from the stored verdict
+    c.execute("UPDATE gate_actions SET expires_at = ?, verdict = ? WHERE id = ?",
+              (p["expires_at"], json.dumps(verdict), action_id))
+    c.commit()
+    return True
 
 
 def _sync_sql(c: sqlite3.Connection, row: sqlite3.Row) -> sqlite3.Row:
