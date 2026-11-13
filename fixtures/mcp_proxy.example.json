@@ -1,0 +1,16 @@
+{
+  "agent_name": "Cursor via MCP",
+  "api_url": "http://127.0.0.1:8000",
+  "servers": [
+    {
+      "name": "tracker",
+      "command": "uv",
+      "args": ["run", "python", "-m", "app.connectors.demo_server"],
+      "env": {},
+      "tools": {
+        "get_issue": {"role": "read", "untrusted_output": true},
+        "add_comment": {"role": "egress", "visibility": "public"}
+      }
+    }
+  ]
+}
