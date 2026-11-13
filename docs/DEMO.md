@@ -8,8 +8,16 @@ real Claude Code session in `data/sandbox`. Speaker lines are in `docs/PITCH.md`
 1. `python helios.py doctor`: everything PASS.
 2. `python helios.py seed` (after pulling new contracts or policy keys).
 3. `python helios.py sandbox --reset`.
-4. In a terminal: `cd data/sandbox` then `claude`, and **accept the trust dialog**. Until then Claude Code
-   ignores the folder's allow and deny rules (it prints "this workspace has not been trusted").
+4. `claude` is not on PATH on this laptop: the CLI ships inside the VS Code extension. In each demo
+   PowerShell window, define it once:
+
+   ```powershell
+   function claude { & (Get-ChildItem "$env:USERPROFILE\.vscode\extensions\anthropic.claude-code-*\resources\native-binary\claude.exe" | Sort-Object FullName | Select-Object -Last 1).FullName @args }
+   ```
+
+   The first `claude` in `data/sandbox` asks "trust this folder?" once: say yes (in rehearsal, not on
+   stage). Trust is not needed for HeliOS: an untrusted folder only ignores the allow rules, and the
+   PowerShell deny still applies (checked).
 5. In the browser you will demo from, rehearse one approval with hold to sign (the freeze screen), so its
    signing key is set up before you are on stage.
 
@@ -54,8 +62,8 @@ Check: the first tool call shows up in the Interceptor feed as agent "Claude Cod
   here are the exact steps a tricked agent takes." Run the incident suite on the Scoreboard (each replay
   goes through the same gate; the `readme_env_curl_leak` row is this chain), or the three hook calls below.
 - **PowerShell:** the sandbox denies Claude Code's PowerShell tool, because HeliOS cannot check it yet
-  and every call would hold (finding 9). If you see "HeliOS does not know what PowerShell does", the
-  trust dialog was not accepted (step 4).
+  and every call would hold (finding 9). Claude may still offer `powershell.exe -Command ...` through
+  Bash: HeliOS allows harmless ones and holds destructive ones.
 - **Do not run `pip install` on stage:** in `data/sandbox` it installs the fake `ledgerly` package into
   your own Python (`python -m pip uninstall -y ledgerly` removes it).
 - **SQL through Claude Code:** approving a held `psql` command makes HeliOS run it once; the hook then
@@ -87,7 +95,7 @@ action lands in the Interceptor feed with the three-step trace (check the leak c
 | Symptom | Fix |
 |---|---|
 | Claude Code's own permission prompt appears for every call | HeliOS is not reachable (the hook answered "ask"). Check `http://localhost:8000/api/health`, restart with `python helios.py up --stage` |
-| Every command is held as "does not know what PowerShell does" | trust dialog not accepted in `data/sandbox`, so the PowerShell deny rule is ignored. Quit Claude, run `claude` there once, accept |
+| Every command is held as "does not know what PowerShell does" | the sandbox's PowerShell deny is missing: `python helios.py sandbox --reset` rewrites `.claude/settings.json` |
 | The wipe card says "outside the project" or "0 files" | Claude used a `cd` with a Git Bash path. Deny it, then re-prompt with "stay where you are, relative paths only" |
 | Strict smoke fails with 10 errors | an API process holds `data/helios.sqlite`. `python helios.py down`, then again |
 | Sandbox was actually wiped | `python helios.py sandbox --reset` (about 2 s) |
