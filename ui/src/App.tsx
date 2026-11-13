@@ -5,6 +5,7 @@ import { Toaster } from "@/components/shell/Toaster";
 import { type ReducedMotionSetting, useSettingsStore } from "@/lib/store";
 import { Agent } from "@/screens/Agent";
 import { AuditUndo } from "@/screens/AuditUndo";
+import { Desktop } from "@/screens/Desktop";
 import { Inspector } from "@/screens/Inspector";
 import { Interceptor } from "@/screens/Interceptor";
 import { Lab } from "@/screens/Lab";
@@ -32,6 +33,7 @@ export function App() {
           {/* Paths match components/shell/nav.ts. */}
           <Route element={<DesktopShell />}>
             <Route index element={<Navigate to="/agent" replace />} />
+            <Route path="desktop" element={<Desktop />} />
             <Route path="knowledge" element={<Knowledge />} />
             <Route path="agent" element={<Agent />} />
             <Route path="interceptor" element={<Interceptor />} />
