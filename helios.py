@@ -20,6 +20,8 @@ Usage: python helios.py <command>
           Send every Claude Code tool call in <dir> through HeliOS (<dir>/.claude/settings.json)
   hook-uninstall <dir>
           Remove the HeliOS hook from <dir>/.claude/settings.json
+  sandbox [--reset]
+          Build the demo project in data/sandbox (fake app, git, poisoned README, example .env, hook)
 
 Pieces that do not exist yet (API, UI, seed scripts) are skipped with a
 message, so the runner works from day one.
@@ -604,6 +606,26 @@ def cmd_hook(action: str, args: list[str]) -> None:
         fail(str(e))
 
 
+def cmd_sandbox(args: list[str]) -> None:
+    """sandbox [--reset]: the demo project for a real Claude Code session (data/sandbox)."""
+    import importlib.util
+
+    if args not in ([], ["--reset"]):
+        print("usage: python helios.py sandbox [--reset]")
+        sys.exit(2)
+    path = API_DIR / "app" / "connectors" / "sandbox.py"
+    spec = importlib.util.spec_from_file_location("helios_sandbox", path)
+    assert spec and spec.loader, f"cannot load {path}"
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    try:
+        n = mod.build(mod.DEFAULT_TARGET, python=sys.executable, reset=args == ["--reset"])
+    except (mod.SandboxError, subprocess.CalledProcessError) as e:
+        fail(str(e))
+    log(f"sandbox ready: {mod.DEFAULT_TARGET} ({n} files, git, HeliOS hook installed)")
+    log(f"next: python helios.py up, then run `claude` in {mod.DEFAULT_TARGET}")
+
+
 COMMANDS = {
     "up": cmd_up, "down": cmd_down, "reset": cmd_reset, "seed": cmd_seed,
     "test": cmd_test, "smoke": cmd_smoke, "suite": cmd_suite, "incidents": cmd_incidents, "doctor": cmd_doctor,
@@ -614,6 +636,8 @@ def main() -> None:
     name, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
     if name == "gate":
         handler = lambda: cmd_gate(args)  # noqa: E731
+    elif name == "sandbox":
+        handler = lambda: cmd_sandbox(args)  # noqa: E731
     elif name in ("hook-install", "hook-uninstall"):
         handler = lambda: cmd_hook(name.removeprefix("hook-"), args)  # noqa: E731
     elif name == "up" and args == ["--stage"]:
