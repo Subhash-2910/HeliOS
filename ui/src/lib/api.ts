@@ -144,7 +144,8 @@ function report(error: ApiError, silent: boolean | undefined): ApiError {
   return error;
 }
 
-async function request<T>(
+/** Exported for the helper files that sit beside this one (lib/gate.ts). */
+export async function request<T>(
   method: "GET" | "POST" | "PUT",
   path: string,
   options: RequestOptions = {},
@@ -198,7 +199,7 @@ async function request<T>(
   return payload as T;
 }
 
-type CallOptions = Pick<RequestOptions, "silent" | "signal">;
+export type CallOptions = Pick<RequestOptions, "silent" | "signal">;
 
 export const api = {
   health: (o?: CallOptions) => request<HealthResponse>("GET", "/api/health", o),

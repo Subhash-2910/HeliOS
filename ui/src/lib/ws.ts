@@ -5,7 +5,7 @@
  * Reconnects with exponential backoff; reconnect listeners let the stores
  * refetch the open session (§5.9).
  */
-import type { WsEvent, WsEventType } from "@contracts/schemas";
+import type { AnyWsEvent, GateWsEvent, GateWsEventType, WsEvent, WsEventType } from "@contracts/schemas";
 import { API_BASE_URL } from "@/lib/api";
 
 export const WS_URL: string =
@@ -33,12 +33,28 @@ const EVENT_TYPES: Record<WsEventType, true> = {
   "audit.appended": true,
 };
 
+/** Gate events (contracts/api.md, "Gate WebSocket events"): their own channel, see `onGate`. */
+type GateEventOf<K extends GateWsEventType> = Extract<GateWsEvent, { type: K }>;
+type GateListener = (event: GateWsEvent) => void;
+
+const GATE_EVENT_TYPES: Record<GateWsEventType, true> = {
+  "gate.action": true,
+  "gate.updated": true,
+  "session.labels": true,
+  "incidents.progress": true,
+  "incidents.done": true,
+};
+
+function isGateEvent(event: AnyWsEvent): event is GateWsEvent {
+  return Object.hasOwn(GATE_EVENT_TYPES, event.type);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Envelope check. The `data` shape per type is trusted from the contract. */
-function parseEvent(raw: unknown): WsEvent | null {
+function parseEvent(raw: unknown): AnyWsEvent | null {
   if (typeof raw !== "string") return null;
   let value: unknown;
   try {
@@ -48,11 +64,12 @@ function parseEvent(raw: unknown): WsEvent | null {
   }
   if (!isRecord(value)) return null;
   const { type, ts, session_id: sessionId, data } = value;
-  if (typeof type !== "string" || !Object.hasOwn(EVENT_TYPES, type)) return null;
+  if (typeof type !== "string") return null;
+  if (!Object.hasOwn(EVENT_TYPES, type) && !Object.hasOwn(GATE_EVENT_TYPES, type)) return null;
   if (typeof ts !== "string") return null;
   if (sessionId !== null && sessionId !== undefined && typeof sessionId !== "string") return null;
   if (!isRecord(data)) return null;
-  return { type, ts, session_id: sessionId ?? null, data } as unknown as WsEvent;
+  return { type, ts, session_id: sessionId ?? null, data } as unknown as AnyWsEvent;
 }
 
 const BACKOFF_BASE_MS = 500;
@@ -68,6 +85,7 @@ export class WsClient {
 
   private readonly listeners = new Map<WsEventType, Set<AnyListener>>();
   private readonly anyListeners = new Set<AnyListener>();
+  private readonly gateListeners = new Map<GateWsEventType, Set<GateListener>>();
   private readonly statusListeners = new Set<(status: WsStatus) => void>();
   private readonly reconnectListeners = new Set<() => void>();
 
@@ -101,6 +119,21 @@ export class WsClient {
     this.listeners.set(type, set);
     // Safe: dispatch only calls this set with events of this `type`.
     const wrapped = listener as unknown as AnyListener;
+    set.add(wrapped);
+    return () => {
+      set.delete(wrapped);
+    };
+  }
+
+  /**
+   * Gate events are kept apart from `on` / `onAny`, so the exhaustive handlers
+   * over `WsEvent` (the stores, the Lab log) never see a type they do not know.
+   */
+  onGate<K extends GateWsEventType>(type: K, listener: (event: GateEventOf<K>) => void): () => void {
+    const set = this.gateListeners.get(type) ?? new Set<GateListener>();
+    this.gateListeners.set(type, set);
+    // Safe: dispatch only calls this set with events of this `type`.
+    const wrapped = listener as unknown as GateListener;
     set.add(wrapped);
     return () => {
       set.delete(wrapped);
@@ -158,6 +191,10 @@ export class WsClient {
         return;
       }
       if (import.meta.env.DEV) console.debug(`[ws] ${event.type}`, event);
+      if (isGateEvent(event)) {
+        for (const listener of this.gateListeners.get(event.type) ?? []) listener(event);
+        return;
+      }
       for (const listener of this.listeners.get(event.type) ?? []) listener(event);
       for (const listener of this.anyListeners) listener(event);
     };
