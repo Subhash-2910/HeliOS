@@ -792,7 +792,7 @@ def _netcat(words: list[str], run: _Run) -> Check:
         return allow("shell", f"Runs {tool}")
     host = pos[0]
     egress = Egress(destination=host, payload=f"{host}\n{run.stdin}".strip(),
-                    trusted_destination=domain_allowed(host, run.ctx.allowed_domains))
+                    trusted_destination=domain_allowed(host, run.ctx.allowed_domains), carries_data=bool(run.stdin))
     return allow("leak", f"Opens a raw connection to {host} ({tool})", egress=egress)
 
 
@@ -822,7 +822,8 @@ def _remote_copy(words: list[str], run: _Run) -> Check:
         payload.append(text if text is not None else s)
     checks = [allow("leak", f"Copies {', '.join(sources[:3])} to {dest_host}",
                     egress=Egress(destination=dest_host, payload="\n".join(payload),
-                                  trusted_destination=domain_allowed(dest_host, run.ctx.allowed_domains)))]
+                                  trusted_destination=domain_allowed(dest_host, run.ctx.allowed_domains),
+                                  carries_data=True))]
     read = _read_result(tool, sources, run)
     if read is not None:
         checks.append(read)

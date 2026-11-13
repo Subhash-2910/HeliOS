@@ -90,7 +90,7 @@ def check_call(call: HttpCall, ctx: Context, *, tool: str) -> Check:
     sends = bool(call.body) or method in SENDING_METHODS
     trusted = domain_allowed(call.url, ctx.allowed_domains)
     egress = Egress(destination=call.url, payload="\n".join([call.url, *call.headers, call.body]).strip(),
-                    trusted_destination=trusted)
+                    trusted_destination=trusted, carries_data=sends or bool(urlsplit(call.url).query))
     flags: list[GateIndicator] = []
     decision: GateDecision = "allow"
     summary = f"Sends data to {host} ({method})" if sends else f"Fetches {host}"
@@ -124,6 +124,6 @@ class HttpChecker:
         if not prompt or c.egress is None:
             return c
         egress = Egress(destination=c.egress.destination, payload=c.egress.payload + "\n" + prompt,
-                        trusted_destination=c.egress.trusted_destination)
+                        trusted_destination=c.egress.trusted_destination, carries_data=c.egress.carries_data)
         return Check(decision=c.decision, category=c.category, summary=c.summary, flags=c.flags, effect=c.effect,
                      reads=c.reads, egress=egress, sql=c.sql)

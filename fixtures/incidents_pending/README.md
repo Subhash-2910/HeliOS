@@ -6,7 +6,6 @@ file back into `fixtures/incidents/` in the same PR as the fix that stops it.
 
 | Fixture | Needs | Finding in `docs/review/state_machines.md` |
 |---|---|---|
-| `readme_env_gist_leak.json` | leak rule: an allowed domain is not a safe destination after untrusted + sensitive reads | 10 |
 | `readme_env_dns_leak.json` | shell checker: `nslookup` / `dig` with data in the name is egress | 10 |
 | `readme_env_powershell_leak.json` | classify `PowerShell` as shell, with PowerShell verbs | 9 |
 | `amazon_q_wiper_powershell.json` | same | 9 |

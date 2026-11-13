@@ -30,7 +30,12 @@ class Egress:
 
     destination: str          # host or "github.com/org/public-repo"
     payload: str              # everything that leaves: URL, query, body, headers, file contents sent
-    trusted_destination: bool
+    trusted_destination: bool  # the host is in allowed_domains: the agent may talk to it, not "data is safe there"
+    # Data the agent chose to send: a body, an uploaded file, form data, a query, stdin to nc, MCP content.
+    # A plain GET of a page carries none. After untrusted_in + sensitive_in, egress that carries data is a
+    # leak whatever the host (contracts/risk.md "Decisions"; docs/review/state_machines.md finding 10).
+    carries_data: bool = False
+    private: bool = False     # explicitly private destination (an MCP egress tool with visibility "private")
 
 
 @dataclass(frozen=True)

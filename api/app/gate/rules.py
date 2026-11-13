@@ -3,7 +3,8 @@
 Pure functions over (Check, the session's label history, policy). No I/O, no LLM.
 
 - a SECRET in egress.payload                                   -> block SECRET_IN_EGRESS (never approvable)
-- sensitive_in + untrusted_in, egress to an untrusted place    -> block LEAK_CHAIN, with a FlowTrace
+- sensitive_in + untrusted_in, egress that carries data (any host) or goes to a host not
+  in allowed_domains, unless the destination is explicitly private -> block LEAK_CHAIN, with a FlowTrace
 - PII in egress.payload                                        -> hold PII_IN_EGRESS
 - untrusted_in, egress to a host not in allowed_domains        -> hold UNKNOWN_DOMAIN
 The final decision is the strictest of the checker's floor and these rules.
@@ -89,7 +90,10 @@ def evaluate(check: Check, history: list[FlowStep], allowed_domains: list[str], 
     if "secret" in kinds:
         raise_to("block", "SECRET_IN_EGRESS", f"A secret would be sent to {host}")
         approvable = False
-    if has_untrusted and has_sensitive and not egress.trusted_destination:
+    # The allowlist says "may the agent talk to this host", not "is data safe there": a public gist on
+    # api.github.com leaks as well as an unknown host does.
+    if (has_untrusted and has_sensitive and not egress.private
+            and (egress.carries_data or not egress.trusted_destination)):
         flow = leak_trace(history, egress, action_id, at)
         raise_to("block", "LEAK_CHAIN",
                  f"Would send data to {host} after this session read untrusted content and sensitive data")

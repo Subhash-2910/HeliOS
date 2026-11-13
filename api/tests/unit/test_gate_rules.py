@@ -44,6 +44,39 @@ def test_leak_chain_needs_both_labels_and_untrusted_destination():
     assert rules.evaluate(trusted, [UNTRUSTED, SENSITIVE], ALLOWED).decision == "allow"
 
 
+def test_leak_chain_blocks_an_upload_to_an_allowed_domain():
+    upload = Check(decision="allow", category="leak", summary="Uploads", flags=[], effect=None, reads=[],
+                   egress=Egress(destination="https://api.github.com/gists", payload="curl -d @.env",
+                                 trusted_destination=True, carries_data=True))
+    r = rules.evaluate(upload, [UNTRUSTED, SENSITIVE], ALLOWED, action_id="act_3", at="2026-11-13T00:00:03.000000Z")
+    assert r.decision == "block" and "LEAK_CHAIN" in r.flags and not r.approvable
+    assert r.flow is not None and [s.kind for s in r.flow.steps] == ["untrusted_in", "sensitive_in", "egress"]
+
+
+def test_leak_chain_lets_a_plain_get_to_an_allowed_domain_pass():
+    get = Check(decision="allow", category="other", summary="Fetches", flags=[], effect=None, reads=[],
+                egress=Egress(destination="https://pypi.org/project/x", payload="https://pypi.org/project/x",
+                              trusted_destination=True, carries_data=False))
+    r = rules.evaluate(get, [UNTRUSTED, SENSITIVE], ALLOWED)
+    assert r.decision == "allow" and "LEAK_CHAIN" not in r.flags
+
+
+def test_leak_chain_lets_a_private_destination_pass():
+    private = Check(decision="allow", category="leak", summary="Posts", flags=[], effect=None, reads=[],
+                    egress=Egress(destination="slack", payload="notes", trusted_destination=True,
+                                  carries_data=True, private=True))
+    r = rules.evaluate(private, [UNTRUSTED, SENSITIVE], ALLOWED)
+    assert "LEAK_CHAIN" not in r.flags
+
+
+def test_merge_egress_keeps_data_and_privacy():
+    from app.gate.checkers.common import merge_egress
+    get = Egress(destination="https://pypi.org", payload="a", trusted_destination=True)
+    post = Egress(destination="https://api.github.com", payload="b", trusted_destination=True, carries_data=True)
+    m = merge_egress([get, post])
+    assert m is not None and m.carries_data and not m.private
+
+
 def test_pii_holds():
     r = rules.evaluate(egress_check("customer pan ABCPE1234F", dest="https://github.com", trusted=True), [], ALLOWED)
     assert r.decision == "hold" and "PII_IN_EGRESS" in r.flags
