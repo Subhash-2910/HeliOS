@@ -1,4 +1,4 @@
-"""Audit log routes (T8): list newest first, and verify the hash chain."""
+"""Audit log routes: list newest first, and verify the hash chain."""
 
 from fastapi import APIRouter, Request
 

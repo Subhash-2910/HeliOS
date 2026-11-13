@@ -224,7 +224,7 @@ def test_agent_package_never_reaches_the_executor():
 
 
 def test_live_answers_are_rehydrated_locally_but_secrets_never(tmp_path):
-    """P1-1: the model saw only tokens; the local user sees real PII values, never secrets."""
+    """The model saw only tokens; the local user sees real PII values, never secrets."""
     h = Harness(tmp_path, [POLICY])
     prompt = "Why does ananya.rao@example.in have two accounts? Key AKIAIOSFODNN7EXAMPLE"
     prov = ScriptedProvider(h.conn, lambda n: Turn("<EMAIL_01> has two rows; ignoring <SECRET_01>.", None))

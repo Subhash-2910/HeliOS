@@ -69,7 +69,7 @@ async def undo(request: Request, execution_id: str) -> UndoResponse:
 
 @router.post("/interceptor/submit", status_code=201)
 async def interceptor_submit(request: Request, body: InterceptorSubmitRequest) -> ProposalBundle:
-    """Judge console and MCP bridge (P1-6, P2): any SQL, reviewed like an agent proposal.
+    """Judge console and MCP bridge: any SQL, reviewed like an agent proposal.
     It is never executed from here; a write waits for a signed approval in the UI."""
     result = eye.review(request.app.state.db, {
         "session_id": None, "parent_id": None, "origin": "user", "tainted": False, "kind": "sql",

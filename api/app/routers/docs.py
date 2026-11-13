@@ -1,4 +1,4 @@
-"""Knowledge upload and search (T1). Scanning is the Solar Shield (T2), called from ingest."""
+"""Knowledge upload and search. Scanning is the Solar Shield, called from ingest."""
 
 from fastapi import APIRouter, File, Form, Request, Response, UploadFile
 
