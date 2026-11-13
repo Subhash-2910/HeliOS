@@ -1,10 +1,11 @@
 import { Biohazard } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import { BigNumber } from "@/components/BigNumber";
+import { ChainVerifiedChip } from "@/components/ChainVerifiedChip";
 import { ModeChip } from "@/components/ModeChip";
 import { SunMark } from "@/components/shell/SunMark";
 import { Tag } from "@/components/Tag";
-import { useSessionStore, useSystemStore } from "@/lib/store";
+import { useChainStatus, useSessionStore, useSystemStore } from "@/lib/store";
 
 /**
  * Floating top bar: mark, live customer and order counts (centre stage, they
@@ -15,6 +16,7 @@ export function TopBar() {
   const orders = useSystemStore((s) => s.counts["orders"] ?? null);
   const healthMode = useSystemStore((s) => s.health?.mode ?? null);
   const sessionMode = useSessionStore((s) => s.session?.mode ?? null);
+  const chain = useChainStatus();
   const tainted = useSessionStore((s) => s.taint.length > 0 || s.session?.tainted === true);
 
   return (
@@ -42,6 +44,7 @@ export function TopBar() {
           </Tag>
         ) : null}
         <ModeChip mode={sessionMode ?? healthMode} className="bg-bg-2" />
+        <ChainVerifiedChip {...chain} />
       </div>
     </header>
   );
