@@ -89,7 +89,9 @@ export function FreezeOverlay({
         ) : null}
       </AnimatePresence>
       <div className="grid h-full grid-cols-[404px_1fr] grid-rows-[minmax(0,1fr)_auto]">
-        <aside className="relative isolate flex min-h-0 flex-col gap-4 border-r border-line p-6">
+        {/* On a short window (a laptop browser is often under 700 px tall) the column tightens so the
+            chips still fit, and past that it scrolls rather than painting over the action bar. */}
+        <aside className="relative isolate flex min-h-0 flex-col gap-4 overflow-y-auto overflow-x-hidden border-r border-line p-6 [@media(max-height:699px)]:gap-1.5 [@media(max-height:699px)]:py-3">
           {/* Danger wash and ok wash, cross-faded behind the column. */}
           {(["held", "safe"] as const).map((look) => (
             <motion.div
