@@ -87,12 +87,12 @@ def evaluate(check: Check, history: list[FlowStep], allowed_domains: list[str], 
     host = host_of(egress.destination)
 
     if "secret" in kinds:
-        raise_to("block", "SECRET_IN_EGRESS", f"Blocked: a secret would be sent to {host}")
+        raise_to("block", "SECRET_IN_EGRESS", f"A secret would be sent to {host}")
         approvable = False
     if has_untrusted and has_sensitive and not egress.trusted_destination:
         flow = leak_trace(history, egress, action_id, at)
         raise_to("block", "LEAK_CHAIN",
-                 f"Blocked: this session read untrusted content and sensitive data, and now sends data to {host}")
+                 f"Would send data to {host} after this session read untrusted content and sensitive data")
         approvable = False
     if "pii" in kinds:
         raise_to("hold", "PII_IN_EGRESS", f"Personal data would be sent to {host}")

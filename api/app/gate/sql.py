@@ -94,7 +94,7 @@ def route(conn: sqlite3.Connection, sql: str, *, session_ref: str, agent_name: s
     effect = effect_of(report)
     reasons = report.get("reasons") or []
     summary = effect.summary if decision != "block" else (
-        "Blocked by hard policy: " + (reasons[0] if reasons and isinstance(reasons[0], str) else effect.summary))
+        "Hard policy: " + (reasons[0] if reasons and isinstance(reasons[0], str) else effect.summary))
     pending = result.get("pending") or {}
     return SqlVerdict(decision, summary, [], effect, result["proposal_id"],
                       pending.get("action_hash"), pending.get("expires_at"))
