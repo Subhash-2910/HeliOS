@@ -233,7 +233,11 @@ def _submit(c: sqlite3.Connection, req: GateRequest) -> GateVerdict:
     category, summary, flags, effect = check.category, check.summary, list(check.flags), check.effect
     proposal_id = action_hash = expires_at = None
     if check.sql:
-        v = gate_sql.route(c, check.sql, session_ref=req.session_ref, agent_name=req.agent.name, labels=labels)
+        # The agent's own words about the command (Claude Code's Bash `description`) are the rationale,
+        # so the deterministic safer-query rule can see the intent ("delete duplicate customers").
+        described = req.args.get("description")
+        v = gate_sql.route(c, check.sql, session_ref=req.session_ref, agent_name=req.agent.name, labels=labels,
+                           rationale=described[:500] if isinstance(described, str) else "")
         decision = rules.strictest(decision, v.decision)
         category, summary, effect, proposal_id = "sql", v.summary, v.effect, v.proposal_id
         flags += [f for f in v.flags if f not in flags]
