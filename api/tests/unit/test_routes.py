@@ -1,8 +1,6 @@
-﻿"""Routes in contracts/api.md answer with a contract-shaped body.
+"""Routes in contracts/api.md answer with a contract-shaped body.
 
-WAVE 1 (docs/TRANSFER_PLAN.md section 6): only the docs and knowledge routes are on main. The cases for
-system, audit, proposals and dev (Subhash), sessions (wave 2), workflows and suite (wave 3) return with
-their routers.
+Covers the docs, knowledge and session routes. Cases for the other routers are added as those routers land.
 """
 
 from __future__ import annotations
@@ -27,6 +25,7 @@ def client():
 CASES = [
     ("GET", "/api/docs", None, 200, S.DocListResponse),
     ("GET", "/api/knowledge/search?q=duplicate+customer", None, 200, S.KnowledgeSearchResponse),
+    ("POST", "/api/sessions", {"mode": "replay"}, 201, S.Session),
 ]
 
 
@@ -42,3 +41,18 @@ def test_upload_doc(client):
                     data={"trust": "untrusted"})
     assert r.status_code == 201, r.text
     S.DocUploadResponse.model_validate(r.json())
+
+
+def test_session_lifecycle(client):
+    sess = S.Session.model_validate(client.post("/api/sessions", json={"mode": "replay"}).json())
+    r = client.post(f"/api/sessions/{sess.id}/messages", json={"text": "no recording for this"})
+    assert r.status_code == 202
+    S.RunAccepted.model_validate(r.json())
+    detail = S.SessionDetail.model_validate(client.get(f"/api/sessions/{sess.id}").json())
+    assert detail.session.id == sess.id
+
+
+def test_unknown_session_uses_the_error_envelope(client):
+    r = client.get("/api/sessions/sess_missing")
+    assert r.status_code == 404
+    assert S.ApiError.model_validate(r.json()).error.code == "NOT_FOUND"
