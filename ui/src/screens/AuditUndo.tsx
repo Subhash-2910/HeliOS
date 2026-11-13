@@ -2,14 +2,15 @@ import { ClockCounterClockwise, SealCheck } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { AuditTable, type VerifySweep } from "@/components/audit/AuditTable";
 import { ExecutionRow } from "@/components/audit/ExecutionRow";
-import { listExecutions } from "@/components/audit/model";
+import { listExecutions, sessionUndoTarget } from "@/components/audit/model";
+import { SessionUndo } from "@/components/audit/SessionUndo";
 import { ChainVerifiedChip } from "@/components/ChainVerifiedChip";
 import { EmptyState } from "@/components/EmptyState";
 import { Facts, Pane, PaneSection, TwoPane } from "@/components/shell/TwoPane";
 import { Stamp } from "@/components/Stamp";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
-import { useAuditStore, useChainStatus, useProposalStore } from "@/lib/store";
+import { useAuditStore, useChainStatus, useProposalStore, useSessionStore } from "@/lib/store";
 import { DURATION } from "@/theme/motion";
 
 const ALL_EVENTS = "all";
@@ -35,6 +36,11 @@ export function AuditUndo() {
   const undoFailures = useProposalStore((s) => s.undoFailures);
   const undo = useProposalStore((s) => s.undo);
   const loadExecutions = useProposalStore((s) => s.loadExecutions);
+  const sessionUndoingId = useProposalStore((s) => s.sessionUndoingId);
+  const lastSessionUndo = useProposalStore((s) => s.lastSessionUndo);
+  const sessionUndoFailure = useProposalStore((s) => s.sessionUndoFailure);
+  const undoSession = useProposalStore((s) => s.undoSession);
+  const openSessionId = useSessionStore((s) => s.session?.id ?? null);
 
   const chain = useChainStatus();
   const [filter, setFilter] = useState(ALL_EVENTS);
@@ -42,7 +48,7 @@ export function AuditUndo() {
 
   // Reload the newest audit page and the executions list on mount, when the
   // WebSocket announces an entry, and when an undo finishes (that covers a dropped socket).
-  const undoRunning = undoingId !== null;
+  const undoRunning = undoingId !== null || sessionUndoingId !== null;
   useEffect(() => {
     if (undoRunning) return;
     void load().catch(() => undefined);
@@ -54,6 +60,8 @@ export function AuditUndo() {
     for (const [id, record] of Object.entries(proposals)) proposalSessions[id] = record.proposal.session_id;
     return listExecutions({ entries, executions: storeExecutions, undoneIds, proposalSessions });
   }, [entries, storeExecutions, undoneIds, proposals]);
+
+  const sessionTarget = useMemo(() => sessionUndoTarget(executions, openSessionId), [executions, openSessionId]);
 
   const eventTypes = useMemo(() => [...new Set(entries.map((entry) => entry.event))].sort(), [entries]);
   const activeFilter = eventTypes.includes(filter) ? filter : ALL_EVENTS;
@@ -130,6 +138,14 @@ export function AuditUndo() {
             />
           </PaneSection>
           <PaneSection title={`Executions (${formatNumber(executions.length)})`}>
+            <SessionUndo
+              target={sessionTarget}
+              result={lastSessionUndo}
+              undoing={sessionUndoingId !== null}
+              disabled={undoingId !== null}
+              failure={sessionUndoFailure}
+              onUndo={(sessionId) => void undoSession(sessionId)}
+            />
             {executions.length > 0 ? (
               <ul className="m-0 list-none p-0">
                 {executions.map((execution) => (

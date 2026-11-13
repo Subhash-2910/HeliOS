@@ -130,6 +130,23 @@ export function listExecutions({ entries, executions, undoneIds, proposalSession
   return [...byId.values()].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
 }
 
+/** The session "Undo session" acts on, and how many of its executions are still committed. */
+export interface SessionUndoTarget {
+  sessionId: string;
+  pending: number;
+}
+
+/** The open session if it has something to undo, else the session of the newest committed execution. */
+export function sessionUndoTarget(executions: AuditExecution[], openSessionId: string | null): SessionUndoTarget | null {
+  const pending = executions.filter((execution) => !execution.undone && execution.sessionId !== null);
+  const count = (sessionId: string) => pending.filter((execution) => execution.sessionId === sessionId).length;
+  if (openSessionId !== null && count(openSessionId) > 0) {
+    return { sessionId: openSessionId, pending: count(openSessionId) };
+  }
+  const newest = pending[0]?.sessionId ?? null;
+  return newest === null ? null : { sessionId: newest, pending: count(newest) };
+}
+
 /** "37 customers, 2 orders" from a table -> rows map; "" when it is empty. */
 export function describeCounts(counts: Record<string, number>, format: (value: number) => string): string {
   return Object.entries(counts)

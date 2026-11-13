@@ -291,6 +291,11 @@ interface ProposalState {
   /** The execution an undo is running for. */
   undoingId: string | null;
   undoFailures: Record<string, UndoFailure>;
+  /** The session an "undo everything" is running for. */
+  sessionUndoingId: string | null;
+  /** The last session undo that worked: what it put back. */
+  lastSessionUndo: SessionUndoResult | null;
+  sessionUndoFailure: UndoFailure | null;
   /** Executions this tab knows are undone, including ones it only knows from the audit log. */
   undoneIds: Record<string, true>;
   /** The proposal a fresh preview is being fetched for. */
@@ -313,6 +318,11 @@ interface ProposalState {
   undo: (executionId: string) => Promise<void>;
   /** Fetch GET /api/executions (newest first) and merge it into `executions`. */
   loadExecutions: () => Promise<void>;
+  /**
+   * Undo everything a session committed, newest first, all or nothing.
+   * A failure lands in `sessionUndoFailure`; it never throws.
+   */
+  undoSession: (sessionId: string) => Promise<void>;
   /** After a rejection: a fresh dry run, action hash and approval window. */
   repreview: (proposalId: string) => Promise<void>;
   /**
@@ -323,11 +333,26 @@ interface ProposalState {
   approve: (proposalId: string) => Promise<void>;
 }
 
+/** What POST /api/sessions/{id}/undo put back. */
+export interface SessionUndoResult {
+  sessionId: string;
+  executionIds: string[];
+  restored: Record<string, number>;
+}
+
+function toUndoFailure(error: unknown): UndoFailure {
+  return isApiError(error)
+    ? { code: error.code, message: error.message, conflicts: toConflicts(error.details.conflicts) }
+    : { code: "NETWORK", message: "The undo did not reach the API.", conflicts: [] };
+}
+
+type UndoneState = Pick<ProposalState, "executions" | "restored" | "undoneIds">;
+
 function markUndone(
-  state: ProposalState,
+  state: UndoneState,
   executionId: string,
   restored: Record<string, number> | null,
-): Pick<ProposalState, "executions" | "restored" | "undoneIds"> {
+): UndoneState {
   const execution = state.executions[executionId];
   return {
     undoneIds: { ...state.undoneIds, [executionId]: true },
@@ -350,6 +375,9 @@ export const useProposalStore = create<ProposalState>((set, get) => ({
   restored: {},
   undoingId: null,
   undoFailures: {},
+  sessionUndoingId: null,
+  lastSessionUndo: null,
+  sessionUndoFailure: null,
   undoneIds: {},
   previewingId: null,
   approvingId: null,
@@ -392,7 +420,7 @@ export const useProposalStore = create<ProposalState>((set, get) => ({
   },
   clearRejection: () => set({ rejection: null }),
   undo: async (executionId) => {
-    if (get().undoingId !== null) return;
+    if (get().undoingId !== null || get().sessionUndoingId !== null) return;
     set((state) => {
       const { [executionId]: _cleared, ...undoFailures } = state.undoFailures;
       return { undoingId: executionId, undoFailures };
@@ -405,14 +433,35 @@ export const useProposalStore = create<ProposalState>((set, get) => ({
       if (isApiError(error) && error.code === "ALREADY_UNDONE") {
         set((state) => markUndone(state, executionId, null));
       } else {
-        const failure: UndoFailure = isApiError(error)
-          ? { code: error.code, message: error.message, conflicts: toConflicts(error.details.conflicts) }
-          : { code: "NETWORK", message: "The undo did not reach the API.", conflicts: [] };
+        const failure = toUndoFailure(error);
         set((state) => ({ undoFailures: { ...state.undoFailures, [executionId]: failure } }));
       }
     } finally {
       set({ undoingId: null });
       // undo.completed carries the counts too; this covers a dropped socket.
+      void useSystemStore.getState().loadHealth();
+    }
+  },
+  undoSession: async (sessionId) => {
+    if (get().undoingId !== null || get().sessionUndoingId !== null) return;
+    set({ sessionUndoingId: sessionId, sessionUndoFailure: null });
+    try {
+      const result = await api.undoSession(sessionId, { silent: true });
+      set((state) => {
+        // undo.completed follows for each execution with its own restored counts.
+        let next: UndoneState = state;
+        for (const id of result.undone_executions) next = markUndone(next, id, null);
+        return {
+          executions: next.executions,
+          restored: next.restored,
+          undoneIds: next.undoneIds,
+          lastSessionUndo: { sessionId, executionIds: result.undone_executions, restored: result.restored },
+        };
+      });
+    } catch (error) {
+      set({ sessionUndoFailure: toUndoFailure(error) });
+    } finally {
+      set({ sessionUndoingId: null });
       void useSystemStore.getState().loadHealth();
     }
   },
@@ -921,6 +970,9 @@ function resetProposals(): void {
     restored: {},
     undoingId: null,
     undoFailures: {},
+    sessionUndoingId: null,
+    lastSessionUndo: null,
+    sessionUndoFailure: null,
     undoneIds: {},
     previewingId: null,
     approvingId: null,

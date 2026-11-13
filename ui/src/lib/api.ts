@@ -29,6 +29,7 @@ import type {
   RunAccepted,
   Session,
   SessionDetail,
+  SessionUndoResponse,
   SignedApproval,
   SuiteSummary,
   UndoResponse,
@@ -234,6 +235,8 @@ export const api = {
       ...o,
       ...(limit === undefined ? {} : { query: { limit } }),
     }),
+  undoSession: (id: string, o?: CallOptions) =>
+    request<SessionUndoResponse>("POST", `/api/sessions/${encodeURIComponent(id)}/undo`, o),
 
   // Proposals
   getProposal: (id: string, o?: CallOptions) =>
