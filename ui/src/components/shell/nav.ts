@@ -1,5 +1,4 @@
 import {
-  Books,
   ClockCounterClockwise,
   Eye,
   UsersThree,
@@ -22,7 +21,6 @@ export const DESKTOP_SCREEN: ScreenLink = { id: "desktop", label: "Desktop", pat
 
 /** The safety-layer screens, in demo order (§5.9). */
 export const DEMO_SCREENS: readonly ScreenLink[] = [
-  { id: "knowledge", label: "Knowledge", path: "/knowledge", icon: Books },
   { id: "interceptor", label: "Interceptor", path: "/interceptor", icon: Eye },
   { id: "agents", label: "Agents", path: "/agents", icon: UsersThree },
   { id: "rules", label: "Rules", path: "/rules", icon: ListChecks },

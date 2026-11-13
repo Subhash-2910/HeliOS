@@ -223,6 +223,7 @@ dependencies = [
     { name = "pypdf" },
     { name = "python-multipart" },
     { name = "python-ulid" },
+    { name = "pyyaml" },
     { name = "sqlglot" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -246,6 +247,7 @@ requires-dist = [
     { name = "pypdf" },
     { name = "python-multipart" },
     { name = "python-ulid" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "sqlglot" },
     { name = "uvicorn", extras = ["standard"] },
 ]

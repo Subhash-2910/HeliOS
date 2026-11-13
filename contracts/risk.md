@@ -117,6 +117,7 @@ takes part in a verdict.
 | `TOOL_CHANGED` | an MCP tool definition differs from its pin |
 | `SENSITIVE_READ` | reads a path in `sensitive_paths` (adds the `sensitive_in` label) |
 | `UNTRUSTED_READ` | reads content that is untrusted (adds the `untrusted_in` label) |
+| `CUSTOM_RULE` | matches a rule the team added (`/api/gate/rules`); its decision is `hold` or `block` |
 
 ### Decisions
 

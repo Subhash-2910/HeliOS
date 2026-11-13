@@ -13,6 +13,10 @@ import type {
   AgentSummary,
   ApprovalRejectedData,
   AuditEntry,
+  CustomRule,
+  CustomRuleImportRequest,
+  CustomRulePatch,
+  CustomRuleSpec,
   Doc,
   ExecutionCompletedData,
   GateAction,
@@ -20,6 +24,8 @@ import type {
   GateCategory,
   GateDecision,
   GateIndicator,
+  GatePolicy,
+  GatePolicyPatch,
   GateRequest,
   GateVerdict,
   GateWsEvent,
@@ -382,6 +388,7 @@ export class MockApi {
       this.gateRequests.push(body);
       return json(200, rulesVerdict(body));
     }
+    if (path === "/api/gate/policy" || path.startsWith("/api/gate/rules")) return this.customRules(route, method, path, json);
     if (path.startsWith("/api/gate/actions")) return this.gate(route, method, path, json);
     if (method === "GET" && path === "/api/agents") return json(200, { agents: this.agents });
     if (method === "POST" && path === "/api/incidents/run") {
@@ -500,6 +507,131 @@ export class MockApi {
       approval_ttl_seconds: 300,
       max_undo_rows: 1000,
     };
+  }
+
+  // ---------------------------------------------------------------- custom rules and gate policy
+
+  /** Custom rules, oldest first, as GET /api/gate/rules answers. */
+  rules: CustomRule[] = [];
+  /** PATCH /api/gate/policy bodies, in order. */
+  readonly gatePolicyPatches: GatePolicyPatch[] = [];
+  /** POST /api/gate/rules/import bodies, in order. */
+  readonly ruleImports: CustomRuleImportRequest[] = [];
+  gatePolicy: GatePolicy = {
+    protected_paths: [".git", ".env", ".env.*", "~/.ssh", "~/.aws", "id_rsa*", "*.pem"],
+    sensitive_paths: [".env", ".env.*", "~/.ssh/*", "~/.aws/*", "*.pem", "*.key", "credentials*"],
+    allowed_domains: ["github.com", "pypi.org", "registry.npmjs.org", "localhost", "127.0.0.1"],
+    mass_delete_files: 50,
+    hold_ttl_seconds: 120,
+  };
+  private ruleSeq = 0;
+
+  private newRule(spec: CustomRuleSpec, source: CustomRule["source"]): CustomRule {
+    this.ruleSeq += 1;
+    return {
+      id: `rule_E2E${String(this.ruleSeq).padStart(4, "0")}`,
+      name: spec.name,
+      target: spec.target,
+      pattern: spec.pattern,
+      decision: spec.decision,
+      reason: spec.reason,
+      enabled: spec.enabled ?? true,
+      source,
+      created_at: NOW(),
+    };
+  }
+
+  /** Minimal checks: every field present and non-empty, target and decision in their enums. */
+  private static ruleErrors(entry: unknown): { field: string; message: string }[] {
+    if (typeof entry !== "object" || entry === null) return [{ field: "rule", message: "must be an object" }];
+    const rule = entry as Record<string, unknown>;
+    const errors: { field: string; message: string }[] = [];
+    for (const field of ["name", "target", "pattern", "decision", "reason"]) {
+      const value = rule[field];
+      if (typeof value !== "string" || value.trim() === "") errors.push({ field, message: "is required" });
+    }
+    if (typeof rule.target === "string" && !["command", "path", "domain", "tool"].includes(rule.target)) {
+      errors.push({ field: "target", message: "must be command, path, domain or tool" });
+    }
+    if (typeof rule.decision === "string" && !["hold", "block"].includes(rule.decision)) {
+      errors.push({ field: "decision", message: "must be hold or block" });
+    }
+    return errors;
+  }
+
+  private customRules(
+    route: Route,
+    method: string,
+    path: string,
+    json: (status: number, body: unknown) => Promise<void>,
+  ): Promise<void> {
+    const request = route.request();
+    const error = (status: number, code: string, message: string, details: Record<string, unknown> = {}) =>
+      json(status, { error: { code, message, details } });
+    if (path === "/api/gate/policy") {
+      if (method === "GET") return json(200, this.gatePolicy);
+      if (method === "PATCH") {
+        const body = request.postDataJSON() as GatePolicyPatch;
+        this.gatePolicyPatches.push(body);
+        const ttl = body.hold_ttl_seconds;
+        if (ttl !== undefined && (ttl < 30 || ttl > 3600)) {
+          return error(422, "VALIDATION", "hold_ttl_seconds must be 30 to 3600", { field: "hold_ttl_seconds" });
+        }
+        this.gatePolicy = { ...this.gatePolicy, ...body };
+        return json(200, this.gatePolicy);
+      }
+    }
+    if (path === "/api/gate/rules") {
+      if (method === "GET") return json(200, { rules: this.rules });
+      if (method === "POST") {
+        const body = request.postDataJSON() as CustomRuleSpec;
+        const first = MockApi.ruleErrors(body)[0];
+        if (first) return error(422, "VALIDATION", `${first.field} ${first.message}`, { field: first.field });
+        const rule = this.newRule(body, "form");
+        this.rules = [...this.rules, rule];
+        return json(201, rule);
+      }
+    }
+    if (method === "POST" && path === "/api/gate/rules/import") {
+      const body = request.postDataJSON() as CustomRuleImportRequest;
+      this.ruleImports.push(body);
+      let parsed: unknown;
+      try {
+        // The mock reads JSON only; the real API also reads YAML.
+        parsed = JSON.parse(body.content);
+      } catch {
+        return error(422, "VALIDATION", "the file could not be read", {
+          errors: [{ index: 0, field: "file", message: "is not valid JSON" }],
+        });
+      }
+      const list: unknown =
+        typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as { rules?: unknown }).rules : parsed;
+      if (!Array.isArray(list)) {
+        return error(422, "VALIDATION", "the file has no rules", {
+          errors: [{ index: 0, field: "rules", message: "must be a list" }],
+        });
+      }
+      const errors = list.flatMap((entry: unknown, index) => MockApi.ruleErrors(entry).map((e) => ({ index, ...e })));
+      if (errors.length > 0) return error(422, "VALIDATION", `${errors.length} rules are not valid`, { errors });
+      if (body.replace) this.rules = this.rules.filter((rule) => rule.source !== "file");
+      const imported = (list as CustomRuleSpec[]).map((spec) => this.newRule(spec, "file"));
+      this.rules = [...this.rules, ...imported];
+      return json(200, { imported });
+    }
+    const match = /^\/api\/gate\/rules\/([^/]+)$/.exec(path);
+    const rule = this.rules.find((r) => r.id === decodeURIComponent(match?.[1] ?? ""));
+    if (!rule) return error(404, "NOT_FOUND", "unknown rule");
+    if (method === "PATCH") {
+      const body = request.postDataJSON() as CustomRulePatch;
+      const next = { ...rule, enabled: body.enabled };
+      this.rules = this.rules.map((r) => (r.id === rule.id ? next : r));
+      return json(200, next);
+    }
+    if (method === "DELETE") {
+      this.rules = this.rules.filter((r) => r.id !== rule.id);
+      return route.fulfill({ status: 204 });
+    }
+    return error(404, "NOT_FOUND", "unknown rules route");
   }
 
   // ---------------------------------------------------------------- gate (contracts/api.md, "Gate")

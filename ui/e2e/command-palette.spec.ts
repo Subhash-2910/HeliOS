@@ -5,13 +5,13 @@
 import { expect, test } from "@playwright/test";
 import { MockApi } from "./mockApi";
 
-const SCREENS = ["Desktop", "Knowledge", "Interceptor", "Agents", "Rules", "Scoreboard", "Policy", "Audit"];
+const SCREENS = ["Desktop", "Interceptor", "Agents", "Rules", "Scoreboard", "Policy", "Audit"];
 
 test("Ctrl+K opens every screen", async ({ page }) => {
   const crashes: string[] = [];
   page.on("pageerror", (e) => crashes.push(e.message));
   await new MockApi().install(page);
-  await page.goto("/knowledge");
+  await page.goto("/rules");
   await expect(page.locator("main")).not.toBeEmpty();
 
   for (const name of SCREENS) {

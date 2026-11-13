@@ -81,7 +81,8 @@ test("the demo path, beats 1 to 5", async ({ page }) => {
   await expect.poll(() => shownNumbers(bar)).toContain(fmt(orders as number));
 
   // Beat 1: Protect. Dropping prod.env finds its secrets and quarantines the file.
-  await open(page, "Knowledge");
+  await open(page, "Rules");
+  await page.getByRole("tab", { name: "Policy documents" }).click();
   await page.locator('input[type="file"]').setInputFiles({
     name: "prod.env",
     mimeType: "text/plain",

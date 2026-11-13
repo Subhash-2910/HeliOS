@@ -21,6 +21,10 @@ from app.shield.detectors import find_matches
 _RANK: dict[str, int] = {"allow": 0, "hold": 1, "block": 2}
 
 
+def rank(decision: GateDecision) -> int:
+    return _RANK[decision]
+
+
 def strictest(*decisions: GateDecision) -> GateDecision:
     return max(decisions, key=lambda d: _RANK[d])
 

@@ -180,7 +180,10 @@ function FileDetail({ doc, findings, redacted }: { doc: Doc; findings: ScanFindi
   );
 }
 
-/** Drop zone, documents and search on the left; Solar Shield's view of the selected file on the right. */
+/**
+ * Policy documents (Rules › Policy documents): drop zone, documents and search
+ * on the left; Solar Shield's view of the selected file on the right.
+ */
 export function Knowledge() {
   const docs = useDocsStore((s) => s.docs);
   const loading = useDocsStore((s) => s.loading);
@@ -223,7 +226,7 @@ export function Knowledge() {
 
   return (
     <TwoPane
-      title="Knowledge"
+      title="Policy documents"
       left={
         <Pane title="Documents" meta={formatNumber(docs.length)}>
           <div className="flex flex-col gap-3 border-b border-line p-4">
