@@ -1,21 +1,36 @@
-"""What a Sun Chariot workflow template reads and writes (spec 5.7).
+"""Blast-radius envelope for Sun Chariot replays (spec 5.7).
 
-A compiled workflow records this as its envelope: {tables_read, tables_written, max_rows_written,
-allow_delete}. The envelope is stored and displayed with the workflow; it is not enforced. Every
-replay still goes through the Eye, which decides on the real dry run. SQL is understood with
-sqlglot only (CLAUDE.md).
+An approved workflow carries the impact it was approved with:
+    {tables_read, tables_written, max_rows_written, allow_delete}
+A replay may never exceed it, even if the stored template is edited, the data grows or the
+schema of the source changes in a way the hash does not see. Two checks:
+
+  check_static(wf)          before any database work: what the SQL itself reads and writes
+  check_impact(wf, report)  after the Eye's dry run: how many rows it would really touch
+
+Either one returns a list of violations; the router answers 409 ENVELOPE_EXCEEDED and nothing
+is executed. SQL is understood with sqlglot only (CLAUDE.md).
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 
 import sqlglot
 from sqlglot import exp
 
+from app.schemas import WorkflowDefinition
+
 _PLACEHOLDER = re.compile(r"%\((\w+)\)s")
 _WRITES = (exp.Insert, exp.Update, exp.Delete, exp.Merge)
+
+
+class EnvelopeExceeded(RuntimeError):
+    def __init__(self, violations: list[str]) -> None:
+        super().__init__("; ".join(violations))
+        self.violations = violations
 
 
 @dataclass(frozen=True)
@@ -67,3 +82,34 @@ def profile(sql: str) -> Profile:
     kind = kinds.pop() if len(kinds) == 1 else "OTHER"
     deletes = any(s.find(exp.Delete) is not None for s in stmts)
     return Profile(len(stmts), kind, frozenset(tables - written), frozenset(written), deletes)
+
+
+def check_static(wf: WorkflowDefinition) -> list[str]:
+    env, p = wf.envelope, profile(wf.template_sql)
+    out: list[str] = []
+    if p.statements != 1:
+        out.append("template is not exactly one SQL statement")
+    if p.kind in ("DDL", "OTHER", "MERGE"):
+        out.append(f"{p.kind} is never allowed in a workflow")
+    if p.deletes and not env.allow_delete:
+        out.append("template deletes rows but the envelope does not allow DELETE")
+    if extra := sorted(p.tables_written - set(env.tables_written)):
+        out.append(f"writes {extra}, outside approved {sorted(env.tables_written)}")
+    if extra := sorted(p.tables_read - set(env.tables_read) - set(env.tables_written)):
+        out.append(f"reads {extra}, outside approved {sorted(env.tables_read)}")
+    return out
+
+
+def check_impact(wf: WorkflowDefinition, report: dict[str, Any] | None) -> list[str]:
+    """Compare the Eye's BlastRadiusReport (dict) with the envelope. No report, nothing to check
+    (the interim reviewer has none); a report-only workflow must write zero rows."""
+    if not report:
+        return []
+    env, out = wf.envelope, []
+    direct = int(report.get("direct_rows") or 0)
+    linked = int(report.get("linked_rows_total") or 0)
+    if report.get("statement_type") not in (None, "SELECT") and direct > env.max_rows_written:
+        out.append(f"would write {direct} rows, envelope allows {env.max_rows_written}")
+    if linked > 0:
+        out.append(f"would change {linked} linked rows; workflows may not cascade")
+    return out

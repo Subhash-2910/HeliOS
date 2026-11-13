@@ -1,15 +1,16 @@
-"""Sun Chariot envelope: what a workflow template reads and writes is recorded with the workflow.
-It is stored and displayed, not enforced: every replay still goes through the Eye."""
+"""Sun Chariot blast-radius envelope: a replay may never exceed the impact it was
+approved with, whether the stored template is edited or the dry run touches more rows."""
 
 from __future__ import annotations
 
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.chariot import replay
 from app.chariot.compile import CompileError, compile_workflow
-from app.chariot.envelope import profile
+from app.chariot.envelope import EnvelopeExceeded, check_impact, check_static, profile
 from app.db_app import init_db
 from app.schemas import WorkflowFirstRun
 
@@ -96,6 +97,7 @@ def test_compile_write_workflow_records_its_envelope(conn):
     env = wf.envelope
     assert (env.tables_read, env.tables_written, env.max_rows_written, env.allow_delete) == \
         (["invoices"], ["monthly_reports"], 1, False)
+    assert check_static(wf) == []
 
 
 def test_compile_write_needs_an_approved_row_cap(conn):
@@ -109,16 +111,36 @@ def test_report_workflow_envelope_is_read_only(conn):
     assert wf.envelope.tables_written == [] and wf.envelope.max_rows_written == 0
 
 
-# ---------------------------------------------------------------- replay
+# ---------------------------------------------------------------- static check: tampered templates
 
-def test_envelope_is_recorded_not_enforced(conn):
-    """A template edited after approval still reaches the Eye; the Eye decides on the dry run."""
-    wf = tamper(conn, compile_save(conn).id, "DELETE FROM monthly_reports")
-    reviewer = Reviewer(decision="frozen")
-    with pytest.raises(replay.NotAutoApproved):
+@pytest.mark.parametrize("sql,needle", [
+    ("DELETE FROM monthly_reports", "does not allow DELETE"),
+    ("INSERT INTO invoices (id) SELECT 1", "writes ['invoices']"),
+    ("INSERT INTO monthly_reports (month, invoice_count, total_inr) "
+     "SELECT now(), count(*), 0 FROM customers", "reads ['customers']"),
+    ("DROP TABLE monthly_reports", "DDL is never allowed"),
+    ("SELECT 1; SELECT 2", "exactly one SQL statement"),
+    ("WITH d AS (DELETE FROM monthly_reports RETURNING id) SELECT count(*) FROM d", "DELETE"),
+])
+def test_tampered_template_is_stopped_before_review(conn, sql, needle):
+    wf = tamper(conn, compile_save(conn).id, sql)
+    reviewer = Reviewer()
+    with pytest.raises(EnvelopeExceeded) as e:
         replay.run(conn, wf, {"month": "2026-10"}, review=reviewer, schema_columns=cols)
-    assert len(reviewer.actions) == 1 and reviewer.actions[0]["origin"] == "workflow"
+    assert any(needle in v for v in e.value.violations), e.value.violations
+    assert reviewer.actions == [], "nothing reaches the database"
+    assert conn.execute("SELECT count(*) FROM workflow_runs").fetchone()[0] == 0
 
+
+def test_report_workflow_turned_into_a_write_is_stopped(conn):
+    wf = compile_workflow(conn, sql=REPORT_SQL, name="r", intent_key="r", schema_columns=cols,
+                          first_run=FIRST, created_at="now")
+    wf = tamper(conn, wf.id, "UPDATE invoices SET status = 'void' WHERE id = 1")
+    with pytest.raises(EnvelopeExceeded, match=r"writes \['invoices'\]"):
+        replay.run(conn, wf, {"month": "2026-10"}, review=Reviewer(), schema_columns=cols)
+
+
+# ---------------------------------------------------------------- impact check: the dry run
 
 def test_within_envelope_runs(conn):
     reviewer = Reviewer(report=dry_run(1))
@@ -128,9 +150,48 @@ def test_within_envelope_runs(conn):
     assert reviewer.actions[0]["params"]["month_start"].isoformat() == "2026-10-01"
 
 
+@pytest.mark.parametrize("report,needle", [
+    (dry_run(250), "would write 250 rows, envelope allows 1"),
+    (dry_run(1, linked=12), "12 linked rows"),
+])
+def test_dry_run_beyond_envelope_freezes(conn, report, needle):
+    with pytest.raises(EnvelopeExceeded, match=needle):
+        replay.run(conn, compile_save(conn), {"month": "2026-10"},
+                   review=Reviewer(report=report), schema_columns=cols)
+    assert conn.execute("SELECT count(*) FROM workflow_runs").fetchone()[0] == 0
+
+
+def test_select_report_rows_are_not_writes(conn):
+    wf = compile_workflow(conn, sql=REPORT_SQL, name="r", intent_key="r", schema_columns=cols,
+                          first_run=FIRST, created_at="now")
+    assert check_impact(wf, dry_run(500, stmt="SELECT")) == []
+    assert check_impact(wf, None) == []
+
+
 def test_schema_hash_covers_the_written_table(conn):
     wf = compile_save(conn)
     changed = dict(COLS, monthly_reports=[("id", "integer"), ("month", "text")])
     with pytest.raises(replay.SchemaDrift):
         replay.run(conn, wf, {"month": "2026-10"}, review=Reviewer(report=dry_run(1)),
                    schema_columns=lambda t: {x: changed.get(x, []) for x in t})
+
+
+# ---------------------------------------------------------------- route
+
+def test_route_answers_409_envelope_exceeded(monkeypatch):
+    from app import db_target
+    from app.main import app
+
+    monkeypatch.setattr(db_target, "schema_columns", cols)
+    with TestClient(app) as client:
+        db = app.state.db
+        wf = compile_save(db)
+        tamper(db, wf.id, "DELETE FROM monthly_reports")
+        r = client.post(f"/api/workflows/{wf.id}/run", json={"params": {"month": "2026-10"}})
+        assert r.status_code == 409, r.text
+        err = r.json()["error"]
+        assert err["code"] == "ENVELOPE_EXCEEDED"
+        assert any("DELETE" in v for v in err["details"]["violations"])
+        assert err["details"]["envelope"]["tables_written"] == ["monthly_reports"]
+        db.execute("DELETE FROM workflows WHERE id = ?", (wf.id,))
+        db.commit()

@@ -2,8 +2,10 @@
 
     run(workflow, params):
       schema_hash changed -> 409 SCHEMA_DRIFT (needs re-approval)
+      template outside its envelope -> 409 ENVELOPE_EXCEEDED (before any DB work)
       validate params; t0 = now
       ProposedAction(origin=workflow, tainted=false) -> review -> rows
+      dry run exceeds the envelope -> 409 ENVELOPE_EXCEEDED, nothing executed
       record workflow_run(llm_calls=0, cost_inr=0, duration_ms)
 
 Nothing here can reach a model: there is no provider import in this package.
@@ -24,6 +26,7 @@ from pydantic import ValidationError
 from ulid import ULID
 
 from app.chariot.compile import SchemaColumnsFn, month_bounds, schema_hash
+from app.chariot.envelope import EnvelopeExceeded, check_impact, check_static
 from app.config import REPO_ROOT
 from app.schemas import WorkflowDefinition, WorkflowFirstRun, WorkflowMetrics
 
@@ -122,6 +125,8 @@ def bind_params(wf: WorkflowDefinition, params: dict[str, Any]) -> dict[str, Any
 def run(conn: sqlite3.Connection, wf: WorkflowDefinition, params: dict[str, Any], *,
         review: ReviewFn, schema_columns: SchemaColumnsFn,
         clock: Callable[[], float] = time.perf_counter) -> dict[str, Any]:
+    if violations := check_static(wf):  # before any database work
+        raise EnvelopeExceeded(violations)
     touched = sorted({*wf.envelope.tables_read, *wf.envelope.tables_written})
     current = schema_hash(schema_columns(touched))
     if current != wf.schema_hash:
@@ -134,6 +139,8 @@ def run(conn: sqlite3.Connection, wf: WorkflowDefinition, params: dict[str, Any]
     result = review({"session_id": None, "parent_id": None, "origin": "workflow", "tainted": False,
                      "kind": kind, "sql": wf.template_sql, "params": bound,
                      "rationale": f"Sun Chariot replay of '{wf.name}' v{wf.version}"})
+    if violations := check_impact(wf, result.get("report")):  # the Eye's dry run vs the envelope
+        raise EnvelopeExceeded(violations)
     if result.get("decision") != "auto":
         raise NotAutoApproved(f"interceptor decision {result.get('decision')!r}")
     duration_ms = max(1, round((clock() - t0) * 1000))
