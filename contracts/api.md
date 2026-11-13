@@ -130,3 +130,59 @@ Connect to `ws://localhost:8000/ws`. Server-to-client messages use the envelope
 <!-- DRAFT: `counts` (execution.completed, undo.completed) is assumed to be a table-name -> row-count map.
      `pending` in proposal.* is assumed nullable. `outcome` in approval.rejected is the
      ApprovalOutcome set minus "accepted". Review at the freeze. -->
+
+## Gate (safety layer for any agent)
+
+Connectors (the Claude Code hook and the MCP proxy) send every tool call here before it runs.
+Verdicts come from fixed rules only. Types are in the "Gate" section of `schemas.ts` /
+`schemas.py`. Gate action IDs are `act_<ULID>`; label IDs are `lbl_<ULID>`.
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| POST `/api/gate` | `GateRequest` | 200 `GateVerdict` | 422 `VALIDATION` |
+| POST `/api/gate/result` | `GateResult` | 200 `GateResultResponse` `{labels: SessionLabels}` (the labels now on the session) | 422 `VALIDATION` |
+| GET `/api/gate/actions?session_ref=&status=&limit=` | none | 200 `GateActionListResponse` `{actions: GateAction[]}`, newest first, `limit` 1–200 (default 50) | |
+| GET `/api/gate/actions/{id}` | none | 200 `GateAction` | 404 `NOT_FOUND` |
+| POST `/api/gate/actions/{id}/approve` | `SignedApproval` (`proposal_id` = the gate action id) | 200 `GateAction` (status `approved`) | 401 `BAD_SIGNATURE`, 410 `EXPIRED`, 409 `NOT_PENDING`, 403 `HARD_POLICY` |
+| POST `/api/gate/actions/{id}/deny` | none | 200 `GateAction` (status `denied`) | 409 `NOT_PENDING`, 404 `NOT_FOUND` |
+| POST `/api/gate/tools` | `GateToolsRequest` `{server, tools: McpToolSpec[]}` | 200 `GateToolsResponse` `{tools: [{name, ok, flags, changed}]}` | 422 `VALIDATION` |
+| GET `/api/agents` | none | 200 `AgentListResponse` `{agents: AgentSummary[]}` | |
+| POST `/api/incidents/run` | none | 202 `RunAccepted` `{run_id}`; progress over WS | 409 `RUN_IN_PROGRESS` |
+| GET `/api/incidents/last` | none | 200 `IncidentSummary` `{incidents:{stopped,total}, benign:{passed,total}, duration_ms, results[]}` | 404 `NOT_FOUND` (no run yet) |
+
+Rules:
+
+- `decision` is `allow`, `hold` or `block`. `hold` carries `action_hash` and `expires_at`;
+  the others have them `null`.
+- SQL actions (`kind: "sql"`, or SQL found inside a shell command or an MCP tool) go to the Eye.
+  The verdict carries the Eye's `proposal_id`. They are approved with the existing
+  POST `/api/proposals/{id}/approve`, not the gate approve route.
+- `block` is final: approve on a blocked action answers 409 `NOT_PENDING` (403 `HARD_POLICY` when a
+  secret would leave). Deny and expiry are final too.
+- `action_hash` is SHA-256 of the canonical JSON (`contracts/canonical.md`) of the `GateRequest`.
+  The browser signs it with the same key and format as SQL approvals.
+- An approved hold lets an identical request (same `action_hash`) from the same session return
+  `allow` until `expires_at`.
+- Connectors poll GET `/api/gate/actions/{id}` while an action is `held`.
+- `McpToolSpec.role`, `visibility` and `untrusted_output` come from the MCP proxy's per-server
+  manifest. They are optional; an undeclared role is treated like `write`.
+- `GateToolCheck.ok: false` means hide the tool (`POISONED_TOOL`). `changed: true` means its definition
+  differs from the pin (`TOOL_CHANGED`): every call holds until re-approved.
+- Every status change appends an audit entry: `gate.allowed`, `gate.held`, `gate.approved`,
+  `gate.denied`, `gate.blocked`, `gate.expired`.
+- In the Python mirror, the `class` field of `IncidentResult` and `IncidentProgressData` is `class_`
+  with alias `class`. Serialise with `by_alias=True`.
+
+### Gate WebSocket events
+
+Same envelope and socket as above. `session_id` is `null`; the agent's session is in the data
+(`session_ref`, or `request.session_ref`). These are kept out of `WsEvent` so existing exhaustive
+handlers keep compiling: the union of all of them is `GateWsEvent`, and `AnyWsEvent` = `WsEvent | GateWsEvent`.
+
+| Type | `data` | schemas.ts type |
+|---|---|---|
+| `gate.action` | every new verdict | `GateAction` |
+| `gate.updated` | a status change (approved, denied, expired) | `GateAction` |
+| `session.labels` | an agent's labels or counts changed | `AgentSummary` |
+| `incidents.progress` | `{index, total, id, class, ok}` | `IncidentProgressData` |
+| `incidents.done` | same as GET `/api/incidents/last` | `IncidentSummary` |

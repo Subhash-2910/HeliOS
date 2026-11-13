@@ -463,6 +463,28 @@ CREATE TABLE audit_log (
   prev_hash TEXT NOT NULL, entry_hash TEXT NOT NULL);
 CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT,'audit is append-only'); END;
 CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT,'audit is append-only'); END;
+
+-- Gate (docs/PIVOT.md): sessions of outside agents, their labels, every gated action, MCP tool pins.
+CREATE TABLE gate_sessions (
+  session_ref TEXT PRIMARY KEY, agent_kind TEXT NOT NULL, agent_name TEXT NOT NULL,
+  first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+  eye_session_id TEXT);                                         -- the sessions row used when SQL goes to the Eye
+CREATE TABLE gate_labels (
+  id TEXT PRIMARY KEY, session_ref TEXT NOT NULL,
+  label TEXT NOT NULL CHECK (label IN ('untrusted_in','sensitive_in')),
+  ref TEXT NOT NULL, action_id TEXT, created_at TEXT NOT NULL);
+CREATE INDEX gate_labels_session ON gate_labels (session_ref);
+CREATE TABLE gate_actions (
+  id TEXT PRIMARY KEY, session_ref TEXT NOT NULL, request TEXT NOT NULL, verdict TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('allowed','held','approved','denied','blocked','expired')),
+  action_hash TEXT, expires_at TEXT, created_at TEXT NOT NULL);  -- request, verdict: JSON
+CREATE INDEX gate_actions_session ON gate_actions (session_ref, created_at);
+CREATE TABLE mcp_tool_pins (
+  server TEXT NOT NULL, tool TEXT NOT NULL, sha256 TEXT NOT NULL, approved_at TEXT NOT NULL,
+  role TEXT CHECK (role IN ('read','write','egress')),           -- from the proxy manifest
+  visibility TEXT CHECK (visibility IN ('public','private')),
+  untrusted_output INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (server, tool));
 ```
 
 ### 4.2 Target database DDL (Postgres, `seed/target_schema.sql`)

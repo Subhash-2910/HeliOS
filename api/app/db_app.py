@@ -80,6 +80,27 @@ CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log
   BEGIN SELECT RAISE(ABORT,'audit is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log
   BEGIN SELECT RAISE(ABORT,'audit is append-only'); END;
+
+CREATE TABLE IF NOT EXISTS gate_sessions (
+  session_ref TEXT PRIMARY KEY, agent_kind TEXT NOT NULL, agent_name TEXT NOT NULL,
+  first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+  eye_session_id TEXT);  -- the sessions row used when SQL goes to the Eye
+CREATE TABLE IF NOT EXISTS gate_labels (
+  id TEXT PRIMARY KEY, session_ref TEXT NOT NULL,
+  label TEXT NOT NULL CHECK (label IN ('untrusted_in','sensitive_in')),
+  ref TEXT NOT NULL, action_id TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS gate_labels_session ON gate_labels (session_ref);
+CREATE TABLE IF NOT EXISTS gate_actions (
+  id TEXT PRIMARY KEY, session_ref TEXT NOT NULL, request TEXT NOT NULL, verdict TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('allowed','held','approved','denied','blocked','expired')),
+  action_hash TEXT, expires_at TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS gate_actions_session ON gate_actions (session_ref, created_at);
+CREATE TABLE IF NOT EXISTS mcp_tool_pins (
+  server TEXT NOT NULL, tool TEXT NOT NULL, sha256 TEXT NOT NULL, approved_at TEXT NOT NULL,
+  role TEXT CHECK (role IN ('read','write','egress')),
+  visibility TEXT CHECK (visibility IN ('public','private')),
+  untrusted_output INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (server, tool));
 """
 
 
