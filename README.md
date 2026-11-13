@@ -97,6 +97,7 @@ Nothing on the demo path needs the internet.
 | Command | What it does |
 |---|---|
 | `python helios.py up` / `down` | Start / stop everything |
+| `python helios.py up --stage` | Build the UI once and serve the whole demo from the API on :8000 |
 | `python helios.py reset` | Restore the demo state (under 10 s) |
 | `python helios.py seed` | Rebuild the demo database and app store |
 | `python helios.py test` | Unit tests |
