@@ -963,6 +963,23 @@ export function useFrozenPair(): { original: ProposalRecord | null; alternative:
   return { original, alternative };
 }
 
+/**
+ * After a reconnect refetch: the WS events that would have ended the run and
+ * opened the freeze overlay may have been lost in the drop. If the refetch
+ * brought proposals this tab did not know, the run is over, and a frozen one
+ * still waiting on a human opens the overlay as proposal.frozen would have.
+ */
+function recoverMissedProposals(sessionId: string, known: Set<string>): void {
+  const state = useProposalStore.getState();
+  const fresh = Object.values(state.byId).filter(
+    (record) => record.proposal.session_id === sessionId && !known.has(record.proposal.id),
+  );
+  if (fresh.length === 0) return;
+  useSessionStore.setState({ running: false });
+  const frozen = fresh.find((record) => record.proposal.status === "frozen");
+  if (frozen && state.overlayId === null) state.openOverlay(frozen.proposal.id);
+}
+
 let realtimeStarted = false;
 
 /** Connect the WebSocket and feed the stores. Safe to call more than once. */
@@ -975,7 +992,14 @@ export function initRealtime(): void {
   wsClient.onReconnect(() => {
     // §5.9: after a drop, refetch the open session and the live counts.
     const open = useSessionStore.getState().session;
-    if (open) void useSessionStore.getState().open(open.id).catch(() => undefined);
+    if (open) {
+      const known = new Set(Object.keys(useProposalStore.getState().byId));
+      void useSessionStore
+        .getState()
+        .open(open.id)
+        .then(() => recoverMissedProposals(open.id, known))
+        .catch(() => undefined);
+    }
     void useSystemStore.getState().loadHealth();
   });
 
