@@ -104,6 +104,14 @@ def main(argv: list[str] | None = None) -> int:
     from app.main import app
     from app.routers import sessions
 
+    if args.first_run_out:
+        # The first run is the agent's own LIVE run, from before the workflow existed: an already seeded
+        # workflow must not answer the prompt from Sun Chariot with zero LLM calls.
+        async def no_workflow(*_a: object, **_k: object) -> bool:
+            return False
+
+        sessions.run_workflow_from_chat = no_workflow
+
     with TestClient(app) as client:
         sid = client.post("/api/sessions", json={"title": "LIVE recording", "mode": "live"}).json()["id"]
         r = client.post(f"/api/sessions/{sid}/messages", json={"text": args.prompt})
