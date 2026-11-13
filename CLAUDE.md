@@ -13,6 +13,7 @@ Full spec: HELIOS_MASTER.md. Contracts: contracts/ (frozen, tag contracts-v1).
 
 ## Commands
 - python helios.py up | down | reset | seed
+- python helios.py up --stage   # build the UI once, serve everything from the API on :8000
 - python helios.py test        # unit tests (pytest)
 - python helios.py smoke       # e2e demo path, must stay green (real Postgres)
 - cd api && HELIOS_SMOKE_STUB=1 uv run pytest tests/e2e   # relaxed smoke (CI runs this): no reset, no recorded first run needed

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +13,7 @@ from app import errors
 from app.config import settings
 from app.db_app import init_db
 from app.routers import audit, dev, docs, proposals, sessions, suite, system, workflows
+from app.ui_static import mount_ui
 from app.ws import hub
 
 
@@ -27,7 +29,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="HeliOS API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.ui_origin, "http://127.0.0.1:5173"],
+    allow_origins=[settings.ui_origin, "http://127.0.0.1:5173", "http://localhost:8000", "http://127.0.0.1:8000"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -44,3 +46,8 @@ if settings.dev:
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket) -> None:
     await hub.handle(ws)
+
+
+# The stage runs one process: when ui/dist exists (python helios.py up --stage), serve it.
+# Registered last so every API route and /ws win over the catch-all.
+mount_ui(app, Path(__file__).resolve().parents[2] / "ui" / "dist")

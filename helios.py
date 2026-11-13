@@ -4,6 +4,7 @@
 Usage: python helios.py <command>
 
   up      Start Postgres, seed if needed, then start API and UI (Ctrl+C stops API/UI)
+  up --stage   Build the UI once and serve everything from the API on :8000 (one process)
   down    Stop Postgres (data volume is kept)
   reset   Restore the demo starting state (HELIOS_MASTER.md section 2.4)
   seed    (Re)build helios_demo and the helios_seed template from seed/
@@ -229,7 +230,19 @@ def cmd_reset() -> None:
     log(f"reset done in {time.monotonic() - t0:.1f}s")
 
 
-def cmd_up() -> None:
+def build_ui_for_stage() -> None:
+    """Build the production UI once; the API serves ui/dist when it exists."""
+    pnpm = shutil.which("pnpm")
+    if pnpm is None or not (UI_DIR / "package.json").exists():
+        fail("--stage needs pnpm and ui/package.json")
+    run([pnpm, "install", "--frozen-lockfile"], cwd=UI_DIR)  # a no-op when up to date
+    log("building the UI (pnpm build)")
+    run([pnpm, "build"], cwd=UI_DIR)
+    if not (UI_DIR / "dist" / "index.html").exists():
+        fail("ui/dist/index.html missing after the build")
+
+
+def cmd_up(stage: bool = False) -> None:
     start_postgres()
     if not db_exists(TEMPLATE_DB):
         log(f"{TEMPLATE_DB} missing; seeding")
@@ -237,6 +250,9 @@ def cmd_up() -> None:
 
     env = load_dotenv()
     procs: list[subprocess.Popen[bytes]] = []
+
+    if stage:
+        build_ui_for_stage()  # before the API starts: it serves ui/dist when the folder exists
 
     if http_json("GET", "/api/health", timeout=1.0) is not None:
         log("API already running on :8000; not starting another ('down' stops it)")
@@ -249,7 +265,10 @@ def cmd_up() -> None:
     else:
         log("api/app/main.py not written yet; skipping API")
 
-    if (UI_DIR / "package.json").exists():
+    if stage:
+        stage_url = f"{API_URL}/".replace("127.0.0.1", "localhost")
+        log(f"stage: demo at {stage_url} (API + UI in one process)")
+    elif (UI_DIR / "package.json").exists():
         pnpm = shutil.which("pnpm")
         if pnpm is None:
             log("pnpm not found; skipping UI")
@@ -262,7 +281,7 @@ def cmd_up() -> None:
     else:
         log("ui/package.json not written yet; skipping UI")
 
-    log(f"health: {API_URL}/api/health   ui: {UI_URL}")
+    log(f"health: {API_URL}/api/health" + ("" if stage else f"   ui: {UI_URL}"))
     print_counts()
     if not procs:
         log("Postgres is up. Nothing else to run yet.")
@@ -493,7 +512,9 @@ COMMANDS = {
 
 def main() -> None:
     name, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
-    if name in COMMANDS and not args:
+    if name == "up" and args == ["--stage"]:
+        handler = lambda: cmd_up(stage=True)  # noqa: E731
+    elif name in COMMANDS and not args:
         handler = COMMANDS[name]
     else:
         print(__doc__)
