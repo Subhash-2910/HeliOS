@@ -20,5 +20,5 @@
       "@contracts/*": ["../contracts/*"]
     }
   },
-  "include": ["src", "vite.config.ts", "../contracts/schemas.ts"]
+  "include": ["src", "e2e", "vite.config.ts", "playwright.config.ts", "playwright.mocked.config.ts", "../contracts/schemas.ts"]
 }
