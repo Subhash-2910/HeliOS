@@ -10,8 +10,6 @@ fixed rules only. Nothing here imports the executor: SQL holds are approved on t
 
 from __future__ import annotations
 
-import binascii
-import base64
 import hashlib
 import json
 import sqlite3
@@ -20,11 +18,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from nacl.exceptions import BadSignatureError
-from nacl.signing import VerifyKey
 from ulid import ULID
 
 from app import audit
+from app.approvals import signature
 from app.errors import ApiError
 from app.eye import canonical
 from app.gate import memory, rules
@@ -162,6 +159,17 @@ def _approved_match(c: sqlite3.Connection, session_ref: str, action_hash: str) -
     return row["id"] if row else None
 
 
+def _pin_flag(c: sqlite3.Connection, req: GateRequest) -> str | None:
+    """'poisoned' or 'changed' when this MCP call targets a flagged tool pin; None otherwise (SQLite only)."""
+    if not req.tool.startswith("mcp__"):
+        return None
+    parts = req.tool.split("__", 2)
+    if len(parts) != 3:
+        return None
+    row = c.execute("SELECT flag FROM mcp_tool_flags WHERE server = ? AND tool = ?", (parts[1], parts[2])).fetchone()
+    return row["flag"] if row else None
+
+
 def submit(req: GateRequest) -> GateVerdict:
     with _lock:
         return _submit(conn(), req)
@@ -194,6 +202,14 @@ def _submit(c: sqlite3.Connection, req: GateRequest) -> GateVerdict:
         category, summary, effect, proposal_id = "sql", v.summary, v.effect, v.proposal_id
         flags += [f for f in v.flags if f not in flags]
         action_hash, expires_at = v.action_hash, v.expires_at
+
+    pin_flag = _pin_flag(c, req)
+    if pin_flag == "poisoned":
+        decision, category, flags = "block", "mcp_tool", flags + ["POISONED_TOOL"]
+        summary = "This tool's description carries hidden instructions, so HeliOS blocked the call."
+    elif pin_flag == "changed":
+        decision, category, flags = rules.strictest(decision, "hold"), "mcp_tool", flags + ["TOOL_CHANGED"]
+        summary = "This tool's definition changed since it was approved, so a person must look before it runs."
 
     now = _now(fine=True)
     rr = rules.evaluate(Check(decision=decision, category=category, summary=summary, flags=flags, effect=effect,
@@ -301,10 +317,6 @@ def get_action(action_id: str) -> GateAction:
         return _action(_load(conn(), action_id))
 
 
-def _b64url(text: str) -> bytes:
-    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-
-
 def approve(action_id: str, signed: dict[str, Any]) -> GateAction:
     """Signed approval of a held non-SQL action (same key and message format as SQL approvals)."""
     with _lock:
@@ -331,14 +343,9 @@ def approve(action_id: str, signed: dict[str, Any]) -> GateAction:
             _set_status(c, action_id, "expired", "system")
             raise ApiError(410, "EXPIRED", "The approval window has passed.", {"action_id": action_id})
         key = c.execute("SELECT public_key FROM user_keys WHERE id = ?", (signed.get("key_id"),)).fetchone()
-        try:
-            if key is None:
-                raise BadSignatureError("unknown key")
-            VerifyKey(_b64url(key["public_key"])).verify(canonical.signed_message(row["action_hash"]),
-                                                         _b64url(signed["signature"]))
-        except (BadSignatureError, binascii.Error, ValueError):
+        if not signature.is_valid(key["public_key"] if key else None, row["action_hash"], signed.get("signature", "")):
             audit.append(c, "user", "approval.rejected", action_id, {"outcome": "bad_signature"})
-            raise ApiError(401, "BAD_SIGNATURE", "The signature does not verify for this action under a registered key.",
+            raise ApiError(401, "BAD_SIGNATURE", signature.BAD_SIGNATURE_MESSAGE,
                            {"action_id": action_id}) from None
         return _set_status(c, action_id, "approved", "user",
                            {"key_id": signed["key_id"], "action_hash": row["action_hash"]})
@@ -366,14 +373,20 @@ def check_tools(body: GateToolsRequest) -> GateToolsResponse:
             pin = c.execute("SELECT sha256 FROM mcp_tool_pins WHERE server = ? AND tool = ?",
                             (body.server, t.name)).fetchone()
             changed = pin is not None and pin["sha256"] != digest
+            flag = "poisoned" if poisoned else "changed" if changed else None
             if pin is None and not poisoned:
                 c.execute("INSERT INTO mcp_tool_pins (server, tool, sha256, approved_at, role, visibility,"
                           " untrusted_output) VALUES (?, ?, ?, ?, ?, ?, ?)",
                           (body.server, t.name, digest, _now(), t.role, t.visibility, int(t.untrusted_output)))
-            elif pin is not None and not changed:
+            elif pin is not None and not changed and not poisoned:
                 c.execute("UPDATE mcp_tool_pins SET role = ?, visibility = ?, untrusted_output = ?"
                           " WHERE server = ? AND tool = ?",
                           (t.role, t.visibility, int(t.untrusted_output), body.server, t.name))
+            if flag:
+                c.execute("INSERT OR REPLACE INTO mcp_tool_flags (server, tool, flag) VALUES (?, ?, ?)",
+                          (body.server, t.name, flag))
+            else:
+                c.execute("DELETE FROM mcp_tool_flags WHERE server = ? AND tool = ?", (body.server, t.name))
             flags: list[Any] = (["POISONED_TOOL"] if poisoned else []) + (["TOOL_CHANGED"] if changed else [])
             out.append(GateToolCheck(name=t.name, ok=not poisoned, flags=flags, changed=changed))
         c.commit()

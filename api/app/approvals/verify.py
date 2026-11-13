@@ -14,17 +14,14 @@ The server holds public keys only, so neither the agent nor this backend can for
 
 from __future__ import annotations
 
-import base64
-import binascii
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
-from nacl.exceptions import BadSignatureError
-from nacl.signing import VerifyKey
 from ulid import ULID
 
 from app import audit, executor
+from app.approvals import signature
 from app.errors import ApiError
 from app.eye import canonical
 from app.eye import gate as eye_review
@@ -35,17 +32,9 @@ def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _b64url_decode(text: str) -> bytes:
-    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-
-
 def register_key(conn: sqlite3.Connection, label: str, public_key: str) -> str:
     """Store an Ed25519 public key (base64url, 32 bytes). 409 KEY_EXISTS carries the existing id."""
-    try:
-        raw = _b64url_decode(public_key)
-    except (binascii.Error, ValueError):
-        raw = b""
-    if len(raw) != 32:
+    if not signature.is_public_key(public_key):
         raise ApiError(422, "VALIDATION", "public_key must be 32 bytes, base64url without padding")
     existing = conn.execute("SELECT id FROM user_keys WHERE public_key = ?", (public_key,)).fetchone()
     if existing is not None:
@@ -97,14 +86,8 @@ def approve(conn: sqlite3.Connection, proposal_id: str, signed: dict[str, Any]) 
                      "The signed hash is not this proposal's current action hash. Re-run the preview and sign again.")
     if canonical.is_expired(row["expires_at"]):
         raise reject(410, "EXPIRED", "expired", "The approval window has passed. Re-run the preview and sign again.")
-    try:
-        if key is None:
-            raise BadSignatureError("unknown key")
-        VerifyKey(_b64url_decode(key["public_key"])).verify(
-            canonical.signed_message(row["action_hash"]), _b64url_decode(signed["signature"]))
-    except (BadSignatureError, binascii.Error, ValueError):
-        raise reject(401, "BAD_SIGNATURE", "bad_signature",
-                     "The signature does not verify for this action under a registered key.") from None
+    if not signature.is_valid(key["public_key"] if key else None, row["action_hash"], signed["signature"]):
+        raise reject(401, "BAD_SIGNATURE", "bad_signature", signature.BAD_SIGNATURE_MESSAGE) from None
 
     approval_id = _record(conn, proposal_id, signed, True, "accepted", None)
     try:
