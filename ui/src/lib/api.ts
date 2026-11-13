@@ -18,6 +18,7 @@ import type {
   DocTrust,
   DocUploadResponse,
   ErrorCode,
+  ExecutionListResponse,
   HealthResponse,
   InterceptorSubmitRequest,
   KillResponse,
@@ -225,6 +226,14 @@ export const api = {
     request<RunAccepted>("POST", `/api/sessions/${encodeURIComponent(id)}/messages`, {
       ...o,
       body,
+    }),
+
+  // Executions
+  /** Newest first. */
+  listExecutions: (limit?: number, o?: CallOptions) =>
+    request<ExecutionListResponse>("GET", "/api/executions", {
+      ...o,
+      ...(limit === undefined ? {} : { query: { limit } }),
     }),
 
   // Proposals
