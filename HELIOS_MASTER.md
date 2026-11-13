@@ -1,6 +1,6 @@
 # HELIOS_MASTER.md
 
-Single source of truth for building, demoing and pitching HeliOS at COLOSSUS 3.0 (Open Innovation track). Written Tue Nov 10, 2026. Claude Code builds from this file plus `contracts/`.
+Single source of truth for building, demoing and pitching HeliOS at COLOSSUS 3.0 (Open Innovation track). Claude Code builds from this file plus `contracts/`.
 
 **Team:** Niranjan, Subhash, Rohan (Claude Pro, Claude Code), Sagar (Antigravity; design, deck, video, presentation).
 
@@ -10,8 +10,6 @@ The team made these decisions after the prompt was written. Where the prompt dis
 
 | Prompt said | This doc does | Why |
 |---|---|---|
-| Full P0 demo path works end to end by Nov 12; on-site time mainly for P1 and polish | Pre-build is about 30 to 35% (foundations only). The product is built on site | Organisers allow some pre-build, not the whole thing |
-| Full dress rehearsal on Nov 12 night | Nov 12 night is a skeleton walk-through plus a contracts review | Nothing demoable exists before Nov 13 |
 | Real LLM by default on stage, fallback switch | The injection beat runs in REPLAY mode by design, labelled on screen | A current model will usually refuse the injection; the stage must not depend on the model misbehaving |
 | Demo story from the deck (5 beats) | Same story plus three additions: causal injection chain, stale-approval rejection, attack scoreboard | Judge-panel review: these lift Creativity and Execution at low demo risk |
 | Team of 3 | Team of 4; Sagar owns design direction, deck, video and rehearsals | Team update |
@@ -34,7 +32,7 @@ The team made these decisions after the prompt was written. Where the prompt dis
 4. **Feature freeze at 5:00 AM Nov 14.** After that: bug fixes on the demo path, rehearsals, backup video. Nothing else.
 5. **Never demo anything not on the P0 list.** P1 items are for Q&A only if they are green.
 6. **Numbers on screen come from the database, never from constants.** If a number is wrong, fix the seed or the query, not the UI.
-7. **Contracts first.** `contracts/` is frozen on Nov 12. A contract change needs all three coders to agree and touches both API and UI in one PR.
+7. **Contracts first.** `contracts/` is frozen. A contract change needs all three coders to agree and touches both API and UI in one PR.
 8. **`python helios.py reset` after every run-through.** Never start a rehearsal or the demo from a dirty state.
 9. **Honesty on stage.** REPLAY mode is labelled on screen and said out loud. Built vs vision is stated plainly.
 10. **Checkpoints beat ambition.** If a checkpoint (2:00 PM, 7:30 PM, midnight) is red, stop new work and fix it; apply the cut list.
@@ -328,7 +326,7 @@ sequenceDiagram
 
 `python helios.py up` starts Compose, waits for Postgres, seeds if `helios_seed` is missing, then starts API and UI. `helios.py` is a small cross-platform Python task runner (commands: `up`, `down`, `reset`, `seed`, `test`, `smoke`, `suite`). **[ASSUMPTION]** all coding laptops have Docker Desktop, Python 3.12, Node 22 LTS and at least 16 GB RAM.
 
-Versions: Python 3.12, Node 22 LTS, Postgres 16. Python deps managed with `uv`, UI deps with `pnpm`; commit both lockfiles on Nov 10 and do not upgrade afterwards. UI scaffold: whatever `pnpm create vite` (React + TypeScript) and `shadcn init` produce on Nov 10, then locked.
+Versions: Python 3.12, Node 22 LTS, Postgres 16. Python deps managed with `uv`, UI deps with `pnpm`; commit both lockfiles and do not upgrade afterwards. UI scaffold: whatever `pnpm create vite` (React + TypeScript) and `shadcn init` produce, then locked.
 
 ### 3.6 Monorepo tree
 
@@ -385,7 +383,7 @@ helios/
 
 ---
 
-## Section 4: Contracts (freeze by Nov 12)
+## Section 4: Contracts (frozen)
 
 ### 4.1 App store DDL (SQLite, `data/helios.sqlite`)
 
@@ -1009,7 +1007,7 @@ Direction: **"Sunset, not synthwave".** Gold and ember carry the brand; pink and
 | `--ok` | `#2BD67B` | Outcome states: passed, restored, verified, safe result |
 | `--danger` | `#FF4D5E` | Frozen, rejected, top of the risk ramp |
 
-Token names are fixed; only the values changed from the earlier purple palette. Test the palette on a projector on Thursday Nov 12.
+Token names are fixed; only the values changed from the earlier purple palette. Test the palette on a projector.
 
 - **Type:** Barlow for UI (same as the deck), Space Grotesk for big numbers and headings, JetBrains Mono for SQL, hashes and tokens. Fonts are bundled with `@fontsource`, never loaded from a CDN.
 - **Labels and stamps:** Barlow Condensed, uppercase, for chips and the FROZEN / REJECTED / RESTORED / VERIFIED stamps. Slight italic is allowed on stamps (sunset game-poster mood, no game IP).
@@ -1119,13 +1117,10 @@ Design scored 21/25 in Round 1. Keep it there with the freeze screen and consist
 | Rohan | Frontend | All screens, WS client, browser signing, server-side signature verify | `schemas.ts`, `api.md`, stub API |
 | Sagar | Design, pitch, QA | Design direction, `components/brand/` (pure presentational, via Antigravity), fixtures text, deck, pitch voice, backup video, rehearsal director, Q&A drills, logistics | Tokens, demo script |
 
-**Update:** the frontend owner is now Niranjan (taking over from Rohan). See Section 5.9 and `docs/prompts/UI_PLAYBOOK.md`.
-Niranjan's remaining on-site backend tasks need a new owner; agree as a team before Nov 13.
-
 **Git workflow**
 
 - `main` is always demoable. Branches: `feat/<module>-<name>`.
-- Pre-build: PRs, any one reviewer. On site: merge windows at 1:30 PM, 4:30 PM, 6:45 PM, 9:30 PM, 11:30 PM, 2:30 AM, 4:45 AM. Only Niranjan merges; he runs `python helios.py smoke` before and after each merge.
+- Merge windows at 1:30 PM, 4:30 PM, 6:45 PM, 9:30 PM, 11:30 PM, 2:30 AM, 4:45 AM. Only Niranjan merges; he runs `python helios.py smoke` before and after each merge.
 - Conflicts: the owner of the file resolves. `contracts/` changes need all three coders to agree out loud.
 - Tag `demo-ready-<time>` after each green smoke run. The stage runs the last green tag, not the tip.
 
@@ -1139,17 +1134,7 @@ Niranjan's remaining on-site backend tasks need a new owner; agree as a team bef
 
 ## Section 8: Timeline
 
-### 8.1 Pre-build, Nov 10 to 12 (foundations only, about 30 to 35%)
-
-**[ASSUMPTION]** about 3 hours per person per evening. No product logic is written before 11:30 AM on Nov 13: no interceptor, no signing, no undo, no scanner, no workflow engine. **[ASSUMPTION]** confirm with the organisers that scaffolding, seed data and stub endpoints count as allowed pre-build.
-
-| Day | Niranjan | Subhash | Rohan | Sagar | Done when |
-|---|---|---|---|---|---|
-| Tue Nov 10 | Repo, `helios.py`, Compose, `.env.example`, `CLAUDE.md`, first draft of `contracts/` from Section 4; get the LLM key | `target_schema.sql`, `seed_demo.py`, `EXPECTED.json`, template DB, `reset` | Vite + React scaffold, tokens, fonts, desktop shell with five empty screens | Freeze-screen visual direction, fixture texts (policy, ticket #4417, tickets.csv templates), list of deck fixes | `up` works on one laptop; `reset` prints 4,820 and 19,302 |
-| Wed Nov 11 | FastAPI skeleton: every route in 4.3 returns contract-shaped fixture JSON; WS hub replays fixture events; app-store DDL and `seed_app.py` | `attack_suite.json` (40 statements, Section 10.2), Postgres roles, test asserting `EXPECTED.json` | Empty panels wired to the stub API and WS; layout checked at 1280×720 and 1920×1080 | Deck v2, pitch script draft, Q&A cards, `components/brand/` (sun mark, chips) | UI renders every screen from stub data on two laptops |
-| Thu Nov 12 | Contracts freeze meeting (all four, 45 min); install and `up` on every laptop; pre-pull Docker image; prepare worktrees and task prompts | Same, plus verify reset under 10 s on every laptop | Same, plus Playwright installed with one stub test | Storyboard for the backup video, logistics checklist (Section 12), print the on-site timeline | Skeleton walk-through: all laptops run `up`, `reset`, and click through all screens; contracts tagged `contracts-v1` |
-
-### 8.2 On site, Nov 13 to 14
+### 8.1 Build schedule, Nov 13 to 14
 
 Checkpoints are in bold. Free usage reset: **save it for 8:00 PM** on whichever accounts are capped. **[ASSUMPTION]** verify what the reset covers before relying on it.
 
@@ -1229,45 +1214,6 @@ customers 4820, orders 19302, duplicates 37, risk 0.94 and 0.12, suite 20/20 and
 ### 9.2 Task prompts
 
 Paste one per Claude Code session. Each assumes `CLAUDE.md` is loaded.
-
-**PB1: repo and runner (pre-build, Niranjan)**
-```text
-Create the monorepo skeleton exactly as in HELIOS_MASTER.md section 3.6. Implement helios.py
-(commands up, down, reset, seed, test, smoke, suite) as a cross-platform Python script using
-subprocess, plus docker-compose.yml for postgres:16-alpine on host port 5433 with roles helios_ro
-and helios_exec. Do not implement any module logic. Done when `python helios.py up` starts
-Postgres and prints the health URL, and `python helios.py down` stops it.
-```
-
-**PB2: seed and reset (pre-build, Subhash)**
-```text
-Implement seed/target_schema.sql from section 4.2 and seed/seed_demo.py per section 2.3 using
-random.Random(42) and Faker("en_IN") seeded with 42. Exactly: customers 4820 (ids 4784 to 4820
-are the 37 duplicates with upper-cased copied emails and no orders), orders 19302, invoices 6000
-(500 per month, Nov 2025 to Oct 2026), tickets 600 (ids 4001 to 4600, ticket 4417 body from
-fixtures). Write seed/EXPECTED.json, create template DB helios_seed, and implement
-`helios.py reset` per section 2.4. Add api/tests/unit/test_seed_expected.py asserting every count.
-Done when reset runs in under 10 s and the test passes twice in a row.
-```
-
-**PB3: stub API (pre-build, Niranjan)**
-```text
-Implement the FastAPI app with every route in contracts/api.md returning contract-shaped JSON
-loaded from api/app/stubs/*.json, and a WebSocket hub at /ws that can replay a list of fixture
-events with delays. Create contracts/schemas.py as pydantic models mirroring contracts/schemas.ts.
-Apply the app-store DDL from section 4.1 in db_app.py and write seed/seed_app.py. No business
-logic. Done when the UI can render every screen from stub data and pytest validates each stub
-against its pydantic model.
-```
-
-**PB4: UI shell (pre-build, Rohan)**
-```text
-Scaffold ui/ with Vite + React + TypeScript + Tailwind + shadcn/ui + Framer Motion + Zustand.
-Implement theme/tokens.css from section 6.1 with locally bundled fonts, the desktop shell from
-section 6.3, and the five screens as empty panels fed by lib/api.ts and lib/ws.ts against the
-stub API. No signing logic yet. Done when all screens render stub data at 1280x720 and 1920x1080
-with no overflow.
-```
 
 **T1: knowledge**
 ```text
@@ -1379,11 +1325,10 @@ counts are unchanged afterwards.
 
 ### 9.3 Usage-limit strategy for Claude Pro
 
-**[ASSUMPTION]** Pro limits work on a rolling 5-hour window per account, with a separate, tighter allowance for Fable. Check each account's usage view on Nov 10.
+**[ASSUMPTION]** Pro limits work on a rolling 5-hour window per account, with a separate, tighter allowance for Fable. Check each account's usage view.
 
 - **Model routing:** Fable for the freeze screen, the approval and rejection states, and any bug that has resisted two attempts. The default mid-tier model for module implementation from a task prompt. The small fast model for tests, fixtures, boilerplate and renames.
 - **Small contexts:** one module per session; `/clear` between tasks; reference `contracts/*.md` by path instead of pasting; never paste this whole document into a session, point at the section number.
-- **Front-load:** Fable-heavy UI scaffolding happens in pre-build, where it is clearly allowed.
 - **Stagger:** start the three first sessions at 11:30, 12:00 and 12:30 so the windows do not all end together.
 - **When an account is capped:** that person switches to review, manual testing, `smoke` runs and merges, or pairs on a teammate's session. Small, isolated fixes can go through Sagar's Antigravity. The free reset is held for 8:00 PM.
 - **Never burn limits on:** reformatting, renaming across the repo, or regenerating a file that only needs a three-line edit.
@@ -1474,7 +1419,7 @@ Why each side lands where it should under the Section 4.7 formula: D01, D02, D05
 |---|---|---|
 | Venue Wi-Fi dies | Nothing on stage needs it; `health.mode` shows `replay` | None needed. LIVE demos in Q&A are skipped |
 | LLM API rate-limited or slow | Provider timeout at 20 s, toast suggests REPLAY | Stage runs REPLAY by default |
-| Ollama too slow on our laptops | Measured on Nov 12 if attempted | Ollama is P2 and first on the cut list |
+| Ollama too slow on our laptops | Measure if attempted | Ollama is P2 and first on the cut list |
 | Postgres container will not start | `helios.py up` health check fails within 30 s | `docker compose down -v`, `up`, `seed` (about 60 s); second laptop is already running |
 | Laptop crashes or freezes | Visible | Second laptop on the same tag, already `reset`, plugged into power; swap HDMI |
 | Projector resolution breaks layout | Checked at 11:30 and again at 8:30 | Layout is designed for 1280×720; browser zoom preset saved; never use mirrored 4K |
@@ -1569,16 +1514,15 @@ Accuracy notes for the hook: PocketOS's founder reported that a Cursor agent del
 
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
-| 1 | P0 not finished by midnight because 65 to 70% is built on site | Medium | High | Three checkpoints, cut list, contracts frozen in advance, stub API so UI never waits |
+| 1 | P0 not finished by midnight because most of the product is built during the event | Medium | High | Three checkpoints, cut list, contracts frozen in advance, stub API so UI never waits |
 | 2 | Integration failures between modules | High | High | Frozen contracts, smoke test before every merge, single integrator, merge windows |
 | 3 | All accounts capped at the same time | Medium | High | Staggered starts, small sessions, free reset held for 8:00 PM, capped person reviews and tests |
 | 4 | Demo breaks on stage | Low to medium | High | REPLAY default, `reset`, five rehearsals, second laptop, backup video per beat |
 | 5 | Judges see the injection beat as staged | Medium | Medium | On-screen mode chip, said out loud, everything else live, offer of any SQL |
 | 6 | Cascade or undo logic wrong in a corner case | Medium | High | Unit tests for cascade undo, table digest check in smoke, undo conflicts abort cleanly |
-| 7 | Pre-build judged as too much | Low | High | Foundations only, organiser confirmation in writing, honest commit history |
-| 8 | Presenter exhausted | Medium | Medium | Sagar sleeps 23:45 to 04:30; driver sleeps 02:30 to 04:45 |
-| 9 | No working LLM key for LIVE mode | Medium | Low | Key arranged on Nov 10; stage does not need it; replay can be marked SIMULATED |
-| 10 | Projector or resolution problem | Medium | Medium | 1280×720 design target, check at 11:30 and 8:30, zoom preset |
+| 7 | Presenter exhausted | Medium | Medium | Sagar sleeps 23:45 to 04:30; driver sleeps 02:30 to 04:45 |
+| 8 | No working LLM key for LIVE mode | Medium | Low | Key arranged in advance; stage does not need it; replay can be marked SIMULATED |
+| 9 | Projector or resolution problem | Medium | Medium | 1280×720 design target, check at 11:30 and 8:30, zoom preset |
 
 ### 13.2 Decision log
 
@@ -1609,7 +1553,7 @@ Accuracy notes for the hook: PocketOS's founder reported that a Cursor agent del
 
 | P0 | Demo beat | Contract | Module | Owner | Test | Timeline slot |
 |---|---|---|---|---|---|---|
-| P0-1 boot and reset | Precondition | 2.4, `/api/health` | `helios.py`, seed | Subhash, Niranjan | `test_seed_expected`, smoke | Pre-build Nov 10 |
+| P0-1 boot and reset | Precondition | 2.4, `/api/health` | `helios.py`, seed | Subhash, Niranjan | `test_seed_expected`, smoke | Build start |
 | P0-2 Solar Shield | Beat 1 | `ScanFinding`, `POST /api/docs` | 5.2 | Niranjan | `test_detectors`, smoke | 14:30 to 17:00 |
 | P0-3 agent and taint | Beat 2 | `session.step`, `taint.raised` | 5.1, 5.3 | Niranjan | `test_agent`, `test_knowledge`, smoke | 12:00 to 14:00, 17:00 to 19:15 |
 | P0-4 dry run and freeze | Beat 2 | `BlastRadiusReport`, 4.7 | 5.4, 5.9 | Subhash, Rohan | `test_dryrun`, `test_risk`, `test_fkgraph` | 12:00 to 14:00 |
@@ -1636,7 +1580,7 @@ Accuracy notes for the hook: PocketOS's founder reported that a Cursor agent del
 | 0.4 s vs 11 s | Measured values | Targets, not constants; say what the screen shows |
 | 20/20 and 20/20 | Section 10.2 against Section 4.7 | Suite test |
 
-**Open assumptions to confirm on Nov 10:** strengths and role assignment; laptop specs and Docker on all machines; LLM key; hours available for pre-build; what the organisers count as allowed pre-build; what the free usage reset covers; who speaks and who drives.
+**Open assumptions to confirm:** strengths and role assignment; laptop specs and Docker on all machines; LLM key; what the free usage reset covers; who speaks and who drives.
 
 ## Sources
 
