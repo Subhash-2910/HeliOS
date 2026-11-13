@@ -16,8 +16,8 @@ from app import approvals, executor, eye
 from app.errors import ApiError
 from app.eye.alternatives import alternative as safer_alternative
 from app.schemas import (
-    ApproveResponse, ExecutionListResponse, InterceptorSubmitRequest, KillResponse, ProposalBundle, SignedApproval,
-    UndoResponse,
+    ApproveResponse, ExecutionListResponse, InterceptorSubmitRequest, KillResponse, ProposalBundle,
+    SessionUndoResponse, SignedApproval, UndoResponse,
 )
 
 router = APIRouter(prefix="/api", tags=["proposals"])
@@ -71,6 +71,16 @@ async def list_executions(request: Request, limit: int = 50) -> ExecutionListRes
 @router.post("/executions/{execution_id}/undo")
 async def undo(request: Request, execution_id: str) -> UndoResponse:
     return UndoResponse.model_validate(executor.undo(request.app.state.db, execution_id))
+
+
+@router.post("/sessions/{session_id}/undo")
+async def undo_session(request: Request, session_id: str) -> SessionUndoResponse:
+    """Undo every committed execution of a session, newest first, all or nothing.
+    Lives here, not in the sessions router, because only this router may call the executor."""
+    conn = request.app.state.db
+    if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
+        raise ApiError(404, "NOT_FOUND", f"session {session_id} not found")
+    return SessionUndoResponse.model_validate(executor.undo_session(conn, session_id))
 
 
 @router.post("/interceptor/submit", status_code=201)
