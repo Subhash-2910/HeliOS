@@ -23,7 +23,7 @@ jobs:
           enable-cache: true
       - name: Install (locked)
         run: uv sync --locked
-      # From H4 on (seed_demo.py on main); skipped until then (docs/ARCHITECTURE.md section 9).
+      # Skipped until seed/seed_demo.py exists (docs/ARCHITECTURE.md section 9).
       - name: Start Postgres and seed the demo database
         if: hashFiles('seed/seed_demo.py') != ''
         working-directory: .
