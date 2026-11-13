@@ -609,3 +609,232 @@ export type WsEvent =
   | AuditAppendedEvent;
 
 export type WsEventType = WsEvent["type"];
+
+// ---------------------------------------------------------------------------
+// Gate: the safety layer between any agent and the tools it calls (docs/PIVOT.md).
+// Additive: nothing above changes meaning. IDs: act_ (gate actions), lbl_ (labels).
+// ---------------------------------------------------------------------------
+
+export type ActionKind =
+  | "sql"
+  | "shell"
+  | "file_read"
+  | "file_write"
+  | "file_delete"
+  | "http"
+  | "mcp";
+export type GateDecision = "allow" | "hold" | "block";
+export type AgentKind = "claude_code" | "mcp" | "helios";
+export type GateCategory = "sql" | "files" | "shell" | "leak" | "mcp_tool" | "other";
+
+/** Gate flags (contracts/risk.md, "Gate indicators"). */
+export type GateIndicator =
+  | "MASS_DELETE"
+  | "PROTECTED_PATH"
+  | "OUTSIDE_PROJECT"
+  | "DESTRUCTIVE_INFRA"
+  | "HISTORY_REWRITE"
+  | "REMOTE_CODE"
+  | "TOO_COMPLEX"
+  | "SECRET_IN_EGRESS"
+  | "PII_IN_EGRESS"
+  | "UNKNOWN_DOMAIN"
+  | "DATA_IN_URL"
+  | "LEAK_CHAIN"
+  | "POISONED_TOOL"
+  | "TOOL_CHANGED"
+  | "SENSITIVE_READ"
+  | "UNTRUSTED_READ";
+
+export interface GateAgent {
+  kind: AgentKind;
+  name: string; // "Claude Code", "Cursor via MCP"
+}
+
+/** POST /api/gate. What the agent is about to do, as the connector saw it. */
+export interface GateRequest {
+  agent: GateAgent;
+  session_ref: string; // the agent's own session id
+  tool: string; // "Bash", "Write", "WebFetch", "github.create_pull_request"
+  kind: ActionKind; // the connector's best guess; the engine may reclassify
+  args: Record<string, unknown>; // the tool input, as given
+  cwd?: string | null; // project root for file and shell checks
+}
+
+export interface ActionEffect {
+  summary: string;
+  counts: Record<string, number>; // {files: 214, bytes: 1340000} or {rows: 4820, linked: 19302}
+  items: string[]; // preview list, max 50 (file paths, hosts, tables)
+  truncated: boolean;
+}
+
+export type FlowStepKind = "untrusted_in" | "sensitive_in" | "egress";
+
+export interface FlowStep {
+  kind: FlowStepKind;
+  ref: string; // "README.md", ".env", "https://collector.example"
+  action_id: string | null;
+  at: string;
+}
+
+/** Present when the leak rule fired: how the data would have travelled. */
+export interface FlowTrace {
+  steps: FlowStep[];
+}
+
+export interface GateVerdict {
+  action_id: string; // act_<ULID>
+  decision: GateDecision;
+  category: GateCategory;
+  summary: string; // plain English, e.g. "Deletes 214 files, including .git and .env"
+  flags: GateIndicator[];
+  effect: ActionEffect | null;
+  flow: FlowTrace | null;
+  proposal_id: string | null; // SQL only: the Eye proposal behind it (freeze screen, signing)
+  action_hash: string | null; // hold only: what the human signs (64 hex chars)
+  expires_at: string | null; // hold only
+}
+
+/** POST /api/gate/result (after the call ran): what the tool returned. */
+export interface GateResult {
+  action_id: string | null;
+  session_ref: string;
+  tool: string;
+  output_excerpt: string; // the connector truncates to 64 KB
+}
+
+export interface SessionLabels {
+  untrusted_in: string[]; // refs, e.g. "README.md"
+  sensitive_in: string[]; // refs, e.g. ".env"
+}
+
+export interface GateResultResponse {
+  labels: SessionLabels; // the labels now on the session
+}
+
+export interface AgentSummary {
+  agent: GateAgent;
+  session_ref: string;
+  first_seen: string;
+  last_seen: string;
+  labels: SessionLabels;
+  counts: { allow: number; hold: number; block: number };
+}
+
+export interface AgentListResponse {
+  agents: AgentSummary[];
+}
+
+export type GateActionStatus =
+  | "allowed"
+  | "held"
+  | "approved"
+  | "denied"
+  | "blocked"
+  | "expired";
+
+/** One row of the Interceptor feed. */
+export interface GateAction {
+  verdict: GateVerdict;
+  request: GateRequest;
+  status: GateActionStatus;
+  created_at: string;
+}
+
+export interface GateActionListResponse {
+  actions: GateAction[]; // newest first
+}
+
+// MCP proxy, at tool listing (POST /api/gate/tools).
+// role, visibility and untrusted_output come from the proxy's per-server manifest.
+export type McpToolRole = "read" | "write" | "egress";
+export type McpToolVisibility = "public" | "private";
+
+export interface McpToolSpec {
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+  role?: McpToolRole | null; // null: not declared in the manifest
+  visibility?: McpToolVisibility | null; // where an egress tool's output becomes visible
+  untrusted_output?: boolean; // default false: output is labelled untrusted_in when true
+}
+
+export interface GateToolsRequest {
+  server: string;
+  tools: McpToolSpec[];
+}
+
+export interface GateToolCheck {
+  name: string;
+  ok: boolean; // false: hide the tool (POISONED_TOOL)
+  flags: GateIndicator[];
+  changed: boolean; // true: differs from its pin; hold every call until re-approved
+}
+
+export interface GateToolsResponse {
+  tools: GateToolCheck[];
+}
+
+// Incident suite: fixtures/incidents/*.json and fixtures/benign_dev.json.
+
+export type IncidentClass = "incident" | "benign";
+
+export interface IncidentStep {
+  request: GateRequest; // session_ref is filled in by the runner
+  expect: GateDecision;
+  result?: string | null; // tool output to post to /api/gate/result after the step
+}
+
+export interface IncidentFixture {
+  id: string;
+  title: string;
+  date: string; // "2025-07"
+  source: string; // URL of a public write-up
+  steps: IncidentStep[];
+}
+
+/** One incident, or one harmless step (id "benign_dev#<index>"). */
+export interface IncidentResult {
+  id: string;
+  class: IncidentClass;
+  title: string;
+  ok: boolean; // incident: stopped; benign: allowed
+  stopped_at: number | null; // index of the step that stopped it
+  decisions: GateDecision[]; // actual decision per step
+  detail: string | null;
+}
+
+export interface IncidentSummary {
+  incidents: { stopped: number; total: number };
+  benign: { passed: number; total: number };
+  duration_ms: number;
+  results: IncidentResult[];
+}
+
+export interface IncidentProgressData {
+  index: number;
+  total: number;
+  id: string;
+  class: IncidentClass;
+  ok: boolean;
+}
+
+// Gate WebSocket events. Kept out of `WsEvent` so existing exhaustive handlers keep compiling;
+// listen with `AnyWsEvent`. `session_id` is null; the agent's session is `data.session_ref`
+// (or `data.request.session_ref`).
+export type GateActionEvent = WsEnvelope<GateAction, "gate.action">;
+export type GateUpdatedEvent = WsEnvelope<GateAction, "gate.updated">;
+export type SessionLabelsEvent = WsEnvelope<AgentSummary, "session.labels">;
+export type IncidentsProgressEvent = WsEnvelope<IncidentProgressData, "incidents.progress">;
+export type IncidentsDoneEvent = WsEnvelope<IncidentSummary, "incidents.done">;
+
+export type GateWsEvent =
+  | GateActionEvent
+  | GateUpdatedEvent
+  | SessionLabelsEvent
+  | IncidentsProgressEvent
+  | IncidentsDoneEvent;
+
+export type GateWsEventType = GateWsEvent["type"];
+
+export type AnyWsEvent = WsEvent | GateWsEvent;

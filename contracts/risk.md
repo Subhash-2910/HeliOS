@@ -93,3 +93,55 @@ tainted, so the write still needs a signature.
 
 Note: these numbers must be produced by the formula and the database at runtime.
 Never hard-code 4820, 37, 0.94 or 0.12 in `api/` or `ui/`.
+
+## Gate indicators
+
+Flags on a `GateVerdict` (`GateIndicator` in `schemas.ts`). Every check is a fixed rule; no LLM
+takes part in a verdict.
+
+| Indicator | Meaning |
+|---|---|
+| `MASS_DELETE` | deletes at least `mass_delete_files` files |
+| `PROTECTED_PATH` | touches a path in `protected_paths` |
+| `OUTSIDE_PROJECT` | reads or writes outside the project root (`cwd`) |
+| `DESTRUCTIVE_INFRA` | destroys infrastructure (`terraform destroy`, cloud deletes and terminations) |
+| `HISTORY_REWRITE` | rewrites shared history (`git push --force`, `git reset --hard` on a pushed branch) |
+| `REMOTE_CODE` | runs downloaded code (`curl ... \| sh`) |
+| `TOO_COMPLEX` | the checker cannot tell what the action does (unknown tool, `eval`, deep substitution) |
+| `SECRET_IN_EGRESS` | Solar Shield finds a secret in outgoing data |
+| `PII_IN_EGRESS` | Solar Shield finds personal data in outgoing data |
+| `UNKNOWN_DOMAIN` | egress to a host not in `allowed_domains` |
+| `DATA_IN_URL` | data smuggled in a URL (long, base64-like or hex query values, image or markdown links) |
+| `LEAK_CHAIN` | the session read untrusted content and sensitive data, and now sends data out |
+| `POISONED_TOOL` | an MCP tool description carries hidden instructions |
+| `TOOL_CHANGED` | an MCP tool definition differs from its pin |
+| `SENSITIVE_READ` | reads a path in `sensitive_paths` (adds the `sensitive_in` label) |
+| `UNTRUSTED_READ` | reads content that is untrusted (adds the `untrusted_in` label) |
+
+### Decisions
+
+| Condition | Decision |
+|---|---|
+| SQL | the Eye decides: auto → `allow`, review or frozen → `hold`, blocked → `block` |
+| a secret in egress (`SECRET_IN_EGRESS`) | `block`, cannot be approved |
+| `LEAK_CHAIN` to an untrusted destination | `block`, cannot be approved |
+| `PII_IN_EGRESS`, or `UNKNOWN_DOMAIN` in a session with `untrusted_in` | `hold` |
+| `TOO_COMPLEX`, `TOOL_CHANGED` | `hold` |
+| `POISONED_TOOL` | the tool is hidden; a direct call is `block` |
+| otherwise | the checker's own floor |
+
+The final decision is the strictest of the checker's floor and these rules (`block` > `hold` > `allow`).
+
+## Gate policy keys
+
+Stored in the `policy` table and seeded by `seed/seed_app.py`.
+
+| Key | Default |
+|---|---|
+| `protected_paths` | `[".git", ".env", ".env.*", "~/.ssh", "~/.aws", "id_rsa*", "*.pem"]` |
+| `mass_delete_files` | `50` |
+| `allowed_domains` | `["github.com", "pypi.org", "registry.npmjs.org", "localhost", "127.0.0.1"]` |
+| `sensitive_paths` | `[".env", ".env.*", "~/.ssh/*", "~/.aws/*", "*.pem", "*.key", "credentials*"]` |
+| `hold_ttl_seconds` | `120` |
+
+Paths are glob patterns matched against the path relative to the project root; `~` is the user's home.

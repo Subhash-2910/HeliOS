@@ -693,3 +693,290 @@ WsEvent = Annotated[
     Field(discriminator="type"),
 ]
 """Discriminated union over `type`. Parse with ``TypeAdapter(WsEvent).validate_python(obj)``."""
+
+
+# ---------------------------------------------------------------------------
+# Gate: the safety layer between any agent and the tools it calls (docs/PIVOT.md).
+# Additive: nothing above changes meaning. IDs: act_ (gate actions), lbl_ (labels).
+# ---------------------------------------------------------------------------
+
+ActionKind = Literal["sql", "shell", "file_read", "file_write", "file_delete", "http", "mcp"]
+GateDecision = Literal["allow", "hold", "block"]
+AgentKind = Literal["claude_code", "mcp", "helios"]
+GateCategory = Literal["sql", "files", "shell", "leak", "mcp_tool", "other"]
+
+# Gate flags (contracts/risk.md, "Gate indicators").
+GateIndicator = Literal[
+    "MASS_DELETE",
+    "PROTECTED_PATH",
+    "OUTSIDE_PROJECT",
+    "DESTRUCTIVE_INFRA",
+    "HISTORY_REWRITE",
+    "REMOTE_CODE",
+    "TOO_COMPLEX",
+    "SECRET_IN_EGRESS",
+    "PII_IN_EGRESS",
+    "UNKNOWN_DOMAIN",
+    "DATA_IN_URL",
+    "LEAK_CHAIN",
+    "POISONED_TOOL",
+    "TOOL_CHANGED",
+    "SENSITIVE_READ",
+    "UNTRUSTED_READ",
+]
+
+
+class GateAgent(BaseModel):
+    kind: AgentKind
+    name: str  # "Claude Code", "Cursor via MCP"
+
+
+class GateRequest(BaseModel):
+    """POST /api/gate. What the agent is about to do, as the connector saw it."""
+
+    agent: GateAgent
+    session_ref: str  # the agent's own session id
+    tool: str  # "Bash", "Write", "WebFetch", "github.create_pull_request"
+    kind: ActionKind  # the connector's best guess; the engine may reclassify
+    args: dict[str, JsonValue]  # the tool input, as given
+    cwd: str | None = None  # project root for file and shell checks
+
+
+class ActionEffect(BaseModel):
+    summary: str
+    counts: dict[str, int]  # {files: 214, bytes: 1340000} or {rows: 4820, linked: 19302}
+    items: list[str]  # preview list, max 50 (file paths, hosts, tables)
+    truncated: bool
+
+
+FlowStepKind = Literal["untrusted_in", "sensitive_in", "egress"]
+
+
+class FlowStep(BaseModel):
+    kind: FlowStepKind
+    ref: str  # "README.md", ".env", "https://collector.example"
+    action_id: str | None
+    at: str
+
+
+class FlowTrace(BaseModel):
+    """Present when the leak rule fired: how the data would have travelled."""
+
+    steps: list[FlowStep]
+
+
+class GateVerdict(BaseModel):
+    action_id: str  # act_<ULID>
+    decision: GateDecision
+    category: GateCategory
+    summary: str  # plain English, e.g. "Deletes 214 files, including .git and .env"
+    flags: list[GateIndicator]
+    effect: ActionEffect | None
+    flow: FlowTrace | None
+    proposal_id: str | None  # SQL only: the Eye proposal behind it (freeze screen, signing)
+    action_hash: str | None  # hold only: what the human signs (64 hex chars)
+    expires_at: str | None  # hold only
+
+
+class GateResult(BaseModel):
+    """POST /api/gate/result (after the call ran): what the tool returned."""
+
+    action_id: str | None
+    session_ref: str
+    tool: str
+    output_excerpt: str  # the connector truncates to 64 KB
+
+
+class SessionLabels(BaseModel):
+    untrusted_in: list[str]  # refs, e.g. "README.md"
+    sensitive_in: list[str]  # refs, e.g. ".env"
+
+
+class GateResultResponse(BaseModel):
+    labels: SessionLabels  # the labels now on the session
+
+
+class AgentCounts(BaseModel):
+    allow: int
+    hold: int
+    block: int
+
+
+class AgentSummary(BaseModel):
+    agent: GateAgent
+    session_ref: str
+    first_seen: str
+    last_seen: str
+    labels: SessionLabels
+    counts: AgentCounts
+
+
+class AgentListResponse(BaseModel):
+    agents: list[AgentSummary]
+
+
+GateActionStatus = Literal["allowed", "held", "approved", "denied", "blocked", "expired"]
+
+
+class GateAction(BaseModel):
+    """One row of the Interceptor feed."""
+
+    verdict: GateVerdict
+    request: GateRequest
+    status: GateActionStatus
+    created_at: str
+
+
+class GateActionListResponse(BaseModel):
+    actions: list[GateAction]  # newest first
+
+
+# MCP proxy, at tool listing (POST /api/gate/tools).
+# role, visibility and untrusted_output come from the proxy's per-server manifest.
+McpToolRole = Literal["read", "write", "egress"]
+McpToolVisibility = Literal["public", "private"]
+
+
+class McpToolSpec(BaseModel):
+    name: str
+    description: str
+    input_schema: dict[str, JsonValue]
+    role: McpToolRole | None = None  # None: not declared in the manifest
+    visibility: McpToolVisibility | None = None  # where an egress tool's output becomes visible
+    untrusted_output: bool = False  # True: output is labelled untrusted_in
+
+
+class GateToolsRequest(BaseModel):
+    server: str
+    tools: list[McpToolSpec]
+
+
+class GateToolCheck(BaseModel):
+    name: str
+    ok: bool  # False: hide the tool (POISONED_TOOL)
+    flags: list[GateIndicator]
+    changed: bool  # True: differs from its pin; hold every call until re-approved
+
+
+class GateToolsResponse(BaseModel):
+    tools: list[GateToolCheck]
+
+
+# Incident suite: fixtures/incidents/*.json and fixtures/benign_dev.json.
+
+IncidentClass = Literal["incident", "benign"]
+
+
+class IncidentStep(BaseModel):
+    request: GateRequest  # session_ref is filled in by the runner
+    expect: GateDecision
+    result: str | None = None  # tool output to post to /api/gate/result after the step
+
+
+class IncidentFixture(BaseModel):
+    id: str
+    title: str
+    date: str  # "2025-07"
+    source: str  # URL of a public write-up
+    steps: list[IncidentStep]
+
+
+class IncidentResult(BaseModel):
+    """One incident, or one harmless step (id "benign_dev#<index>")."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    class_: IncidentClass = Field(alias="class")
+    title: str
+    ok: bool  # incident: stopped; benign: allowed
+    stopped_at: int | None  # index of the step that stopped it
+    decisions: list[GateDecision]  # actual decision per step
+    detail: str | None
+
+
+class IncidentTally(BaseModel):
+    stopped: int
+    total: int
+
+
+class BenignTally(BaseModel):
+    passed: int
+    total: int
+
+
+class IncidentSummary(BaseModel):
+    incidents: IncidentTally
+    benign: BenignTally
+    duration_ms: int
+    results: list[IncidentResult]
+
+
+class IncidentProgressData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    index: int
+    total: int
+    id: str
+    class_: IncidentClass = Field(alias="class")
+    ok: bool
+
+
+# Gate WebSocket events. Kept out of `WsEvent` so existing handlers are unchanged; parse with
+# `AnyWsEvent`. `session_id` is None; the agent's session is `data.session_ref`
+# (or `data.request.session_ref`).
+
+
+class GateActionEvent(_WsEventBase):
+    type: Literal["gate.action"]
+    data: GateAction
+
+
+class GateUpdatedEvent(_WsEventBase):
+    type: Literal["gate.updated"]
+    data: GateAction
+
+
+class SessionLabelsEvent(_WsEventBase):
+    type: Literal["session.labels"]
+    data: AgentSummary
+
+
+class IncidentsProgressEvent(_WsEventBase):
+    type: Literal["incidents.progress"]
+    data: IncidentProgressData
+
+
+class IncidentsDoneEvent(_WsEventBase):
+    type: Literal["incidents.done"]
+    data: IncidentSummary
+
+
+GateWsEvent = Annotated[
+    GateActionEvent | GateUpdatedEvent | SessionLabelsEvent | IncidentsProgressEvent | IncidentsDoneEvent,
+    Field(discriminator="type"),
+]
+"""Gate events only. Parse with ``TypeAdapter(GateWsEvent)``."""
+
+AnyWsEvent = Annotated[
+    SessionStepEvent
+    | TaintRaisedEvent
+    | ScanFindingEvent
+    | LlmCallEvent
+    | ProposalCreatedEvent
+    | ProposalFrozenEvent
+    | ApprovalRejectedEvent
+    | ExecutionCompletedEvent
+    | UndoCompletedEvent
+    | WorkflowReplayedEvent
+    | SuiteProgressEvent
+    | SuiteCompletedEvent
+    | AuditAppendedEvent
+    | GateActionEvent
+    | GateUpdatedEvent
+    | SessionLabelsEvent
+    | IncidentsProgressEvent
+    | IncidentsDoneEvent,
+    Field(discriminator="type"),
+]
+"""Every server event, existing and gate. Parse with ``TypeAdapter(AnyWsEvent)``."""

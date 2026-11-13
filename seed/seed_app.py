@@ -44,6 +44,12 @@ POLICY: dict[str, object] = {
     # Policy rule 5: masked in read_table_sample before any LLM sees them.
     "personal_data_columns": {"customers": ["full_name", "email", "phone", "pan"]},
     "approval_ttl_seconds": 300,
+    # Gate (contracts/risk.md, "Gate policy keys").
+    "protected_paths": [".git", ".env", ".env.*", "~/.ssh", "~/.aws", "id_rsa*", "*.pem"],
+    "mass_delete_files": 50,
+    "allowed_domains": ["github.com", "pypi.org", "registry.npmjs.org", "localhost", "127.0.0.1"],
+    "sensitive_paths": [".env", ".env.*", "~/.ssh/*", "~/.aws/*", "*.pem", "*.key", "credentials*"],
+    "hold_ttl_seconds": 120,
 }
 
 # The approved report as the agent proposed it on its first (LIVE) run: October literals.
