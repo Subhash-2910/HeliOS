@@ -176,6 +176,59 @@ export function hostOf(ref: string): string {
   }
 }
 
+// ---------------------------------------------------------------- hidden sessions
+
+/** Incident replays (api/app/gate/incidents.py) run under session refs that start with this. */
+export const REPLAY_PREFIX = "inc_";
+
+export function isReplaySession(sessionRef: string): boolean {
+  return sessionRef.startsWith(REPLAY_PREFIX);
+}
+
+const SHOW_REPLAYS_KEY = "helios.interceptor.showReplays";
+
+function readShowReplays(): boolean {
+  try {
+    return window.localStorage.getItem(SHOW_REPLAYS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeShowReplays(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(SHOW_REPLAYS_KEY, "1");
+    else window.localStorage.removeItem(SHOW_REPLAYS_KEY);
+  } catch {
+    // Storage blocked: the toggle still works for this page.
+  }
+}
+
+/**
+ * Sessions kept out of the live views: the Rules screen's try-it calls always,
+ * incident replays unless "Show replays" is on.
+ */
+export function isHiddenSession(sessionRef: string, showReplays = useGateStore.getState().showReplays): boolean {
+  return isRulesTestSession(sessionRef) || (!showReplays && isReplaySession(sessionRef));
+}
+
+/**
+ * Whether a live `gate.action` opens the freeze screen: a hold still waiting,
+ * not SQL (a SQL hold carries its proposal and opens the SQL freeze on
+ * `proposal.frozen`), from a real agent session: never a Rules try-it call or
+ * an incident replay, even with replays shown.
+ */
+export function opensFreeze(action: GateAction): boolean {
+  const ref = action.request.session_ref;
+  return (
+    action.verdict.decision === "hold" &&
+    action.verdict.proposal_id === null &&
+    action.status === "held" &&
+    !isRulesTestSession(ref) &&
+    !isReplaySession(ref)
+  );
+}
+
 // ---------------------------------------------------------------- live feed
 
 export type GateFeedStatus = "idle" | "loading" | "ready" | "error";
@@ -190,6 +243,19 @@ interface GateFeedState {
   refusals: Record<string, { code: string; message: string }>;
   /** Signatures the API accepted, by action id. */
   signatures: Record<string, string>;
+  /** Show incident replay sessions ("inc_...") in the feed. Off by default, remembered per browser. */
+  showReplays: boolean;
+  setShowReplays: (on: boolean) => void;
+  /** The held action on the freeze screen (non-SQL holds only). */
+  freezeId: string | null;
+  /** Other holds that arrived while one was on screen, oldest first. */
+  freezeWaiting: string[];
+  /** A new hold: on screen if nothing is, else it waits behind the one showing. */
+  queueFreeze: (id: string) => void;
+  /** After a decision: the newest waiting hold that is still held, or nothing. */
+  nextFreeze: () => void;
+  /** "Review later" / Esc: close without deciding; the holds stay in the review queue. */
+  dismissFreeze: () => void;
   load: () => Promise<void>;
   upsert: (action: GateAction) => void;
   refresh: (id: string) => Promise<void>;
@@ -215,13 +281,44 @@ export const useGateStore = create<GateFeedState>((set, get) => ({
   busy: {},
   refusals: {},
   signatures: {},
+  showReplays: readShowReplays(),
+  freezeId: null,
+  freezeWaiting: [],
+
+  setShowReplays: (on) => {
+    writeShowReplays(on);
+    set((state) => ({
+      showReplays: on,
+      byId: on
+        ? state.byId
+        : Object.fromEntries(Object.entries(state.byId).filter(([, a]) => !isReplaySession(a.request.session_ref))),
+    }));
+    if (on) void get().load();
+  },
+
+  queueFreeze: (id) =>
+    set((state) => {
+      if (state.freezeId === id || state.freezeWaiting.includes(id)) return state;
+      if (state.freezeId === null) return { freezeId: id };
+      return { freezeWaiting: [...state.freezeWaiting, id] };
+    }),
+
+  nextFreeze: () =>
+    set((state) => {
+      const waiting = state.freezeWaiting.filter((id) => state.byId[id]?.status === "held");
+      const next = waiting.at(-1) ?? null;
+      return { freezeId: next, freezeWaiting: waiting.filter((id) => id !== next) };
+    }),
+
+  dismissFreeze: () => set({ freezeId: null, freezeWaiting: [] }),
 
   load: async () => {
     set((state) => ({ status: state.status === "ready" ? "ready" : "loading", error: null }));
     try {
       const listed = await gateApi.listActions({ limit: FEED_LIMIT }, { silent: true });
-      // Try-it calls from the Rules screen are tests, not agent activity: keep them out of the feed.
-      const actions = listed.actions.filter((a) => !isRulesTestSession(a.request.session_ref));
+      // Try-it calls from the Rules screen are tests, not agent activity, and incident replays are
+      // not live work: keep both out of the feed ("Show replays" brings the replays back).
+      const actions = listed.actions.filter((a) => !isHiddenSession(a.request.session_ref, get().showReplays));
       // Rows that arrived over the socket while the list was in flight are kept.
       set((state) => ({
         status: "ready",
@@ -233,8 +330,8 @@ export const useGateStore = create<GateFeedState>((set, get) => ({
   },
 
   upsert: (action) => {
-    // Rules-screen test calls (session_ref "rules-test-...") never enter the Interceptor feed.
-    if (isRulesTestSession(action.request.session_ref)) return;
+    // Rules-screen test calls ("rules-test-...") never enter the feed; replays ("inc_...") only when shown.
+    if (isHiddenSession(action.request.session_ref, get().showReplays)) return;
     set((state) => ({ byId: { ...state.byId, [action.verdict.action_id]: action } }));
   },
 
@@ -303,7 +400,13 @@ export function initGateFeed(): void {
     return;
   }
   feedStarted = true;
-  wsClient.onGate("gate.action", (event) => useGateStore.getState().upsert(event.data));
+  wsClient.onGate("gate.action", (event) => {
+    const store = useGateStore.getState();
+    store.upsert(event.data);
+    // Every non-SQL hold opens the freeze screen. While the SQL freeze is up it
+    // waits: the gate freeze host draws nothing until that one closes.
+    if (opensFreeze(event.data)) store.queueFreeze(event.data.verdict.action_id);
+  });
   wsClient.onGate("gate.updated", (event) => useGateStore.getState().upsert(event.data));
   wsClient.onReconnect(() => void useGateStore.getState().load());
   void useGateStore.getState().load();

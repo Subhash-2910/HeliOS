@@ -3,6 +3,7 @@ import { useLocation, useOutlet } from "react-router-dom";
 import { toast } from "sonner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { FreezeOverlayHost } from "@/components/freeze/FreezeOverlayHost";
+import { GateFreezeHost, useGateFreezeOpen } from "@/components/freeze/GateFreezeHost";
 import { RetroGrid } from "@/components/magic/RetroGrid";
 import { Button } from "@/components/ui/button";
 import { ScreenTransition } from "@/components/motion/ScreenTransition";
@@ -25,7 +26,9 @@ const SUN_GLOW =
 export function DesktopShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const wsStatus = useSystemStore((s) => s.wsStatus);
-  const frozen = useProposalStore((s) => s.overlayId !== null);
+  const sqlFrozen = useProposalStore((s) => s.overlayId !== null);
+  const gateFrozen = useGateFreezeOpen();
+  const frozen = sqlFrozen || gateFrozen;
   // The routed screen, keyed by path so a screen switch fades. The top bar,
   // dock, footer, freeze overlay and palette stay outside the animated region.
   const outlet = useOutlet();
@@ -93,6 +96,7 @@ export function DesktopShell() {
       </div>
 
       <FreezeOverlayHost />
+      <GateFreezeHost />
       <ErrorBoundary fallback={null} resetKey={paletteOpen} onError={() => {
         setPaletteOpen(false);
         toast.error("The command palette failed to open", {
