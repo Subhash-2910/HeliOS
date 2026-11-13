@@ -12,16 +12,27 @@ Nothing here can reach a model: there is no provider import in this package.
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
 from ulid import ULID
 
 from app.chariot.compile import SchemaColumnsFn, month_bounds, schema_hash
+from app.config import REPO_ROOT
 from app.schemas import WorkflowDefinition, WorkflowFirstRun, WorkflowMetrics
+
+log = logging.getLogger(__name__)
+
+# intent_key -> the first-run metrics recorded from a real LIVE run (seed/record_live.py)
+RECORDED_FIRST_RUNS: dict[str, Path] = {
+    "monthly_invoice_report": REPO_ROOT / "fixtures" / "replays" / "monthly_report_first_run.json",
+}
 
 # action (ProposedAction fields + "params") -> {"decision", "columns", "rows"}
 ReviewFn = Callable[[dict[str, Any]], dict[str, Any]]
@@ -52,6 +63,35 @@ def load(conn: sqlite3.Connection, workflow_id: str) -> WorkflowDefinition | Non
 def list_all(conn: sqlite3.Connection) -> list[WorkflowDefinition]:
     ids = [r[0] for r in conn.execute("SELECT id FROM workflows WHERE enabled = 1 ORDER BY name")]
     return [wf for wf in (load(conn, i) for i in ids) if wf is not None]
+
+
+def recorded_first_run(path: Path, intent_key: str) -> WorkflowFirstRun | None:
+    """The LIVE recording at `path` if it is a valid one for `intent_key`, else None.
+
+    Not valid: missing or unreadable file, not a WorkflowFirstRun, zero LLM calls or the
+    seed placeholder model (not a LIVE run), or an `intent_key` field naming another workflow."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        first = WorkflowFirstRun.model_validate(raw)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, ValidationError) as e:
+        log.warning("ignoring recorded first run %s: %s", path, e)
+        return None
+    if not isinstance(raw, dict) or raw.get("intent_key", intent_key) != intent_key:
+        return None
+    if first.llm_calls <= 0 or first.model == "unrecorded":
+        return None
+    return first
+
+
+def with_recorded_first_run(wf: WorkflowDefinition,
+                            recorded: Mapping[str, Path] | None = None) -> WorkflowDefinition:
+    """`wf` with its first_run taken from the LIVE recording when one is valid, so the
+    metrics are right without re-seeding the app DB. Falls back to the stored first_run."""
+    path = (RECORDED_FIRST_RUNS if recorded is None else recorded).get(wf.intent_key)
+    first = recorded_first_run(path, wf.intent_key) if path is not None else None
+    return wf if first is None else wf.model_copy(update={"first_run": first})
 
 
 def bind_params(wf: WorkflowDefinition, params: dict[str, Any]) -> dict[str, Any]:

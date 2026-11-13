@@ -17,7 +17,8 @@ router = APIRouter(prefix="/api/workflows", tags=["workflows"])
 
 @router.get("")
 async def list_workflows(request: Request) -> WorkflowListResponse:
-    return WorkflowListResponse(workflows=replay.list_all(request.app.state.db))
+    return WorkflowListResponse(workflows=[replay.with_recorded_first_run(wf)
+                                           for wf in replay.list_all(request.app.state.db)])
 
 
 @router.post("/{workflow_id}/run")
@@ -26,6 +27,7 @@ async def run_workflow(request: Request, workflow_id: str, body: WorkflowRunRequ
     wf = replay.load(conn, workflow_id)
     if wf is None:
         raise ApiError(404, "NOT_FOUND", f"workflow {workflow_id} not found")
+    wf = replay.with_recorded_first_run(wf)
     try:
         result = replay.run(conn, wf, dict(body.params), review=lambda action: eye.review(conn, action),
                             schema_columns=db_target.schema_columns)
