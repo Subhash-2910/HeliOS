@@ -1,0 +1,179 @@
+{
+  "rules": [
+    {
+      "name": "Permanently delete an AWS secret",
+      "target": "command",
+      "pattern": "aws secretsmanager delete-secret*--force-delete-without-recovery*",
+      "decision": "block",
+      "reason": "Deletes an AWS secret with no recovery window, so it cannot be restored. Schedule the deletion with a recovery window instead."
+    },
+    {
+      "name": "Delete a GCP project",
+      "target": "command",
+      "pattern": "gcloud projects delete*",
+      "decision": "block",
+      "reason": "Deletes a whole Google Cloud project and everything in it. Project deletion goes through the platform team, never an agent."
+    },
+    {
+      "name": "Delete a Vault secret",
+      "target": "command",
+      "pattern": "vault kv delete*",
+      "decision": "hold",
+      "reason": "Deletes the latest version of a secret in Vault. Services reading it will start failing, so a person must confirm."
+    },
+    {
+      "name": "Destroy Vault secret versions",
+      "target": "command",
+      "pattern": "vault kv destroy*",
+      "decision": "block",
+      "reason": "Permanently destroys secret versions in Vault; they cannot be undeleted."
+    },
+    {
+      "name": "Push a container image",
+      "target": "command",
+      "pattern": "docker push*",
+      "decision": "hold",
+      "reason": "Pushes an image to a container registry, where deploys can pick it up. Images are pushed by CI, so a person must confirm."
+    },
+    {
+      "name": "Delete a GitHub release",
+      "target": "command",
+      "pattern": "gh release delete*",
+      "decision": "hold",
+      "reason": "Deletes a published GitHub release that users and pipelines may download from."
+    },
+    {
+      "name": "Publish an npm package",
+      "target": "command",
+      "pattern": "npm publish*",
+      "decision": "hold",
+      "reason": "Publishes a package to the npm registry. A published version cannot be reused, so a person must confirm."
+    },
+    {
+      "name": "Change Route 53 DNS records",
+      "target": "command",
+      "pattern": "aws route53 change-resource-record-sets*",
+      "decision": "hold",
+      "reason": "Changes live DNS records. A wrong record can take a site or email offline for everyone."
+    },
+    {
+      "name": "Unlink GCP billing",
+      "target": "command",
+      "pattern": "gcloud billing projects unlink*",
+      "decision": "block",
+      "reason": "Removes billing from a Google Cloud project, which shuts down its paid resources. Billing changes are made by finance, not agents."
+    },
+    {
+      "name": "Create AWS access keys",
+      "target": "command",
+      "pattern": "aws iam create-access-key*",
+      "decision": "hold",
+      "reason": "Mints new long-lived AWS credentials. A person must confirm who the key is for and where it will be stored."
+    },
+    {
+      "name": "Make an S3 bucket public",
+      "target": "command",
+      "pattern": "aws s3api put-bucket-acl*public-read*",
+      "decision": "block",
+      "reason": "Makes an S3 bucket readable by anyone on the internet. Public buckets are not allowed."
+    },
+    {
+      "name": "Stop CloudTrail logging",
+      "target": "command",
+      "pattern": "aws cloudtrail stop-logging*",
+      "decision": "block",
+      "reason": "Turns off the AWS audit log. Nothing should ever disable CloudTrail."
+    },
+    {
+      "name": "Drop a MongoDB database",
+      "target": "command",
+      "pattern": "mongosh*dropDatabase*",
+      "decision": "hold",
+      "reason": "Drops a whole MongoDB database and all its collections. A person must confirm which database this is."
+    },
+    {
+      "name": "Flush all Redis keys",
+      "target": "command",
+      "pattern": "redis-cli*FLUSHALL*",
+      "decision": "hold",
+      "reason": "Deletes every key in every Redis database on the server, including sessions and queues."
+    },
+    {
+      "name": "Uninstall a Helm release",
+      "target": "command",
+      "pattern": "helm uninstall*",
+      "decision": "hold",
+      "reason": "Removes a Helm release and all the Kubernetes resources it created."
+    },
+    {
+      "name": "Terraform state files",
+      "target": "path",
+      "pattern": "*terraform.tfstate*",
+      "decision": "hold",
+      "reason": "Terraform state holds secrets in plain text and must only be changed by Terraform itself."
+    },
+    {
+      "name": "Terraform variable files",
+      "target": "path",
+      "pattern": "*.tfvars*",
+      "decision": "hold",
+      "reason": "Terraform variable files hold environment settings and often credentials."
+    },
+    {
+      "name": "Production Kubernetes manifests",
+      "target": "path",
+      "pattern": "k8s/prod/*",
+      "decision": "hold",
+      "reason": "Files under k8s/prod are deployed straight to production. Changes there need a person to look."
+    },
+    {
+      "name": "CI workflow files",
+      "target": "path",
+      "pattern": ".github/workflows/*",
+      "decision": "hold",
+      "reason": "CI workflows run with repository secrets and deploy rights. A change here needs a person to look."
+    },
+    {
+      "name": "Kubernetes credentials",
+      "target": "path",
+      "pattern": "*/.kube/config*",
+      "decision": "hold",
+      "reason": "The kubeconfig file holds cluster credentials."
+    },
+    {
+      "name": "Paste sites",
+      "target": "domain",
+      "pattern": "*pastebin.com",
+      "decision": "block",
+      "reason": "Paste sites are a common way to leak code and secrets. Nothing we do needs them."
+    },
+    {
+      "name": "Anonymous file-sharing hosts",
+      "target": "domain",
+      "pattern": "transfer.sh",
+      "decision": "block",
+      "reason": "transfer.sh accepts anonymous uploads and is a common way to send files out of a network."
+    },
+    {
+      "name": "Request bins",
+      "target": "domain",
+      "pattern": "*webhook.site",
+      "decision": "block",
+      "reason": "Request bins capture whatever is sent to them and are a common way to send data out."
+    },
+    {
+      "name": "MCP ownership transfers",
+      "target": "tool",
+      "pattern": "mcp__*__transfer_*",
+      "decision": "block",
+      "reason": "Transfers ownership of a repository, project or account through an MCP tool. Ownership changes are made by people."
+    },
+    {
+      "name": "MCP user invitations",
+      "target": "tool",
+      "pattern": "mcp__*__invite_*",
+      "decision": "hold",
+      "reason": "Invites a user into a workspace, organization or repository through an MCP tool. A person must confirm who gets access."
+    }
+  ]
+}
