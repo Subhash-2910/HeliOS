@@ -57,7 +57,18 @@ def test_replay_pairs_each_turn_with_its_call_time():
     assert replay["turns"][0]["tool_call"] == {"name": "search_knowledge", "args": {"query": "x"}}
 
 
+def test_claude_cli_needs_no_key(monkeypatch, capsys):
+    monkeypatch.setenv("HELIOS_LLM_PROVIDER", "claude_cli")
+    monkeypatch.delenv("HELIOS_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("HELIOS_LLM_MODEL", raising=False)
+    monkeypatch.setattr(record_live, "_load_dotenv", lambda: None)
+    assert record_live.main([]) == 2
+    err = capsys.readouterr().err
+    assert "HELIOS_LLM_MODEL" in err and "HELIOS_LLM_API_KEY" not in err
+
+
 def test_missing_key_stops_before_any_call(monkeypatch, capsys):
+    monkeypatch.delenv("HELIOS_LLM_PROVIDER", raising=False)
     monkeypatch.delenv("HELIOS_LLM_MODEL", raising=False)
     monkeypatch.delenv("HELIOS_LLM_API_KEY", raising=False)
     monkeypatch.setattr(record_live, "_load_dotenv", lambda: None)
