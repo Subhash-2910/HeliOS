@@ -13,6 +13,7 @@ from fastapi import APIRouter, Request
 from psycopg import sql as pgsql
 from ulid import ULID
 
+from app import db_target
 from app.agent.providers import from_env
 from app.agent.runtime import AgentRuntime
 from app.agent.taint import now_iso
@@ -41,6 +42,7 @@ def read_table_sample(conn: sqlite3.Connection, table: str, limit: int) -> dict[
     row = conn.execute("SELECT value FROM policy WHERE key = 'personal_data_columns'").fetchone()
     masked_cols = set(json.loads(row[0]).get(table, [])) if row else set()
     with psycopg.connect(settings.pg_ro_dsn, connect_timeout=2) as pg:
+        db_target.set_timeouts(pg)
         tables = {r[0] for r in pg.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")}
         if table not in tables:
