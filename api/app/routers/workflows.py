@@ -35,9 +35,14 @@ async def run_workflow(request: Request, workflow_id: str, body: WorkflowRunRequ
         raise ApiError(409, "SCHEMA_DRIFT", str(e), {"workflow_id": wf.id}) from None
     except replay.BadParams as e:
         raise ApiError(422, "VALIDATION", str(e), {"params": body.params}) from None
+    except replay.EnvelopeExceeded as e:
+        audit.append(conn, "workflow", "workflow.envelope_exceeded", wf.id,
+                     {"violations": e.violations, "params": dict(body.params)})
+        raise ApiError(409, "ENVELOPE_EXCEEDED", f"replay of '{wf.name}' exceeds its approved envelope",
+                       {"workflow_id": wf.id, "violations": e.violations,
+                        "envelope": wf.envelope.model_dump()}) from None
     except replay.NotAutoApproved as e:
-        raise ApiError(403, "HARD_POLICY", f"the Eye did not auto-approve this replay: {e}",
-                       {"workflow_id": wf.id}) from None
+        raise ApiError(409, "ENVELOPE_EXCEEDED", f"replay is outside its read-only envelope: {e}") from None
     except psycopg.OperationalError as e:
         raise ApiError(503, "DB_DOWN", f"target database unavailable: {e}".splitlines()[0]) from None
     audit.append(conn, "workflow", "workflow.run", wf.id, {
