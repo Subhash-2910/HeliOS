@@ -28,6 +28,17 @@ def test_first_run_matches_the_workflow_contract():
     assert (parsed.llm_calls, parsed.cost_inr, parsed.duration_ms, parsed.model) == (2, 1.66, 9300, "m1")
 
 
+def test_first_run_names_its_workflow():
+    assert record_live.to_first_run(CALLS)["intent_key"] == "monthly_invoice_report"
+    assert record_live.to_first_run(CALLS, "other")["intent_key"] == "other"
+
+
+def test_a_first_run_file_cannot_be_written_as_a_replay(capsys):
+    with pytest.raises(SystemExit):
+        record_live.main(["--replay-out", "fixtures/replays/monthly_report_first_run.json"])
+    assert "--first-run-out" in capsys.readouterr().err
+
+
 def test_first_run_with_no_calls_is_unknown():
     assert record_live.to_first_run([])["llm_calls"] == 0
 
