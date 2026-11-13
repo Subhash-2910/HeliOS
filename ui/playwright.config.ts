@@ -9,6 +9,8 @@ const UI_URL = process.env["HELIOS_UI_URL"] ?? "http://localhost:5173";
 
 export default defineConfig({
   testDir: "./e2e",
+  // The live demo path. The mocked specs have their own config (playwright.mocked.config.ts).
+  testMatch: "demo.spec.ts",
   fullyParallel: false,
   workers: 1,
   retries: 0,

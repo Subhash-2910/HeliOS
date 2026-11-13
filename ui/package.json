@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
     "test:e2e": "playwright test",
+    "test:e2e:mocked": "playwright test --config playwright.mocked.config.ts",
     "preview": "vite preview --port 5173 --strictPort"
   },
   "dependencies": {
