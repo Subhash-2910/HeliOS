@@ -1,11 +1,9 @@
 """Build seed/app_seed.sqlite: the app store's starting state (HELIOS_MASTER.md 2.3).
 
 Pre-build scope: schema, default policy, and the demo workflow definition.
-Added on site by their owners:
-  - (done, T1) indexed schema/policy/tickets docs from fixtures/uploads
-  - audit genesis entry                       (T8 audit)
-  - demo browser public key                   (T5 approvals)
-  - recorded first-run metrics for the workflow (T7, from the LIVE run)
+Also seeded: indexed schema, policy and tickets docs from fixtures/uploads.
+Added later by their owners: the audit genesis entry, the demo browser public key, and the recorded
+first-run metrics for the workflow (from the LIVE run).
 
 Run: python seed/seed_app.py   (helios.py seed calls it)
 """
@@ -34,7 +32,7 @@ UPLOADS: list[tuple[str, Literal["trusted", "untrusted"]]] = [
     ("tickets.csv", "untrusted"),
 ]
 
-# contracts/risk.md defaults. Weights are organisation policy (P1-7 makes them editable).
+# contracts/risk.md defaults. Weights are organisation policy (editable later).
 POLICY: dict[str, object] = {
     "risk_weights": {"impact": 0.50, "sensitivity": 0.15, "taint": 0.15, "structure": 0.20},
     "structure_terms": {"NO_WHERE": 0.5, "CASCADE": 0.4, "DDL": 1.0},
@@ -65,7 +63,7 @@ def seed_workflow(conn, now: str) -> None:
     from app.chariot.compile import compile_workflow
     from app.schemas import WorkflowFirstRun
 
-    if FIRST_RUN_FILE.exists():  # recorded on site from a real LIVE run (P0-12)
+    if FIRST_RUN_FILE.exists():  # recorded on site from a real LIVE run
         first_run = WorkflowFirstRun.model_validate_json(FIRST_RUN_FILE.read_text(encoding="utf-8"))
     else:
         first_run = WorkflowFirstRun(llm_calls=0, cost_inr=0, duration_ms=0, model="unrecorded",

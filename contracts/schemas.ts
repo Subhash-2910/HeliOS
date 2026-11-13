@@ -3,7 +3,7 @@
  * Python mirrors live in contracts/schemas.py. Keep field names identical.
  *
  * Spec: HELIOS_MASTER.md Section 4. Types marked `DRAFT:` were not spelled out
- * in the spec and need review at the Nov 12 contracts freeze.
+ * in the spec and need review at the contracts freeze.
  *
  * Strict TS, no `any`. Times are ISO 8601 UTC strings.
  * IDs are prefixed ULIDs (prop_, exec_, doc_, sess_).
@@ -282,7 +282,7 @@ export interface LlmCallSummary {
   output_tokens: number;
   cost_inr: number;
   duration_ms: number;
-  // DRAFT (P1-1 outbound inspector): optional, added Nov 10 for the freeze to confirm.
+  // Optional: lets the freeze confirm the session.
   session_id?: string | null;
   /** The exact payload sent to the model, after Solar Shield redaction. */
   payload_redacted?: unknown;

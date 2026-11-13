@@ -23,7 +23,7 @@ export interface PlainTableProps<T> {
 }
 
 /**
- * The plain U2 table: fixed layout so it can never push its pane wider, cells
+ * The plain table: fixed layout so it can never push its pane wider, cells
  * truncate, the header sticks while the pane scrolls.
  */
 export function PlainTable<T>({

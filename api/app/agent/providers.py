@@ -34,7 +34,7 @@ TIMEOUT_S = _timeout(20.0)
 
 
 def tokens_in(payload: Any) -> list[str]:
-    """Vault tokens present in a redacted payload, for the outbound inspector (P1-1)."""
+    """Vault tokens present in a redacted payload."""
     return sorted({m.group(0) for m in TOKEN_RE.finditer(json.dumps(payload, ensure_ascii=False))})
 
 

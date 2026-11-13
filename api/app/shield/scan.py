@@ -136,7 +136,7 @@ class Shield:
         return TOKEN_RE.sub(sub, text)
 
     def rehydrate_for_display(self, text: str, scope_id: str) -> str:
-        """For showing a model's answer to the local user (P1-1): PII tokens become the real
+        """For showing a model's answer to the local user: PII tokens become the real
         values again, on this machine only. SECRET tokens stay tokens: never shown, never sent."""
 
         def sub(m: Any) -> str:
