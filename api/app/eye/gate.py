@@ -160,6 +160,9 @@ def _evaluate(conn: sqlite3.Connection, proposal_id: str, action: dict[str, Any]
     if analysis.statement_type == "SELECT":
         try:
             ev.columns, ev.rows = db_target.run_select(sql, params or None)   # type: ignore[arg-type]
+        except (psycopg.errors.QueryCanceled, psycopg.errors.LockNotAvailable) as e:
+            # OperationalError subclasses, but the database is up: a timeout, not DB_DOWN.
+            report["dry_run"]["error"] = dryrun.describe_error(e)
         except psycopg.OperationalError:
             if action.get("origin") == "workflow":
                 raise                                   # the workflow route reports DB_DOWN

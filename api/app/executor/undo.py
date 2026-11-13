@@ -111,8 +111,20 @@ def _connect() -> psycopg.Connection:
         pg = dryrun.connect()
     except psycopg.Error as e:
         raise ApiError(503, "DB_DOWN", f"target database unavailable: {e}".splitlines()[0]) from None
-    dryrun.set_timeouts(pg)
+    try:
+        dryrun.set_timeouts(pg)
+    except psycopg.Error as e:
+        pg.close()
+        raise ApiError(503, "DB_DOWN", f"target database unavailable: {e}".splitlines()[0]) from None
     return pg
+
+
+def _rollback(pg: psycopg.Connection) -> None:
+    """Roll back, even on a connection that is already lost (close() follows either way)."""
+    try:
+        pg.rollback()
+    except psycopg.Error:
+        pass
 
 
 def _finish(conn: sqlite3.Connection, execution: sqlite3.Row, restored: dict[str, int]) -> None:
@@ -129,7 +141,7 @@ def undo(conn: sqlite3.Connection, execution_id: str) -> dict[str, Any]:
         restored = _undo_one(conn, pg, execution)
         pg.commit()
     except psycopg.Error as e:
-        pg.rollback()
+        _rollback(pg)
         raise ApiError(409, "UNDO_CONFLICT", f"nothing was restored: {dryrun.describe_error(e)}",
                        {"execution_id": execution_id, "conflicts": []}) from None
     finally:
@@ -160,7 +172,7 @@ def undo_session(conn: sqlite3.Connection, session_id: str) -> dict[str, Any]:
                 total[table] = total.get(table, 0) + n
         pg.commit()
     except psycopg.Error as e:
-        pg.rollback()
+        _rollback(pg)
         raise ApiError(409, "UNDO_CONFLICT", f"nothing was restored: {dryrun.describe_error(e)}",
                        {"session_id": session_id, "conflicts": []}) from None
     finally:

@@ -31,6 +31,7 @@ from typing import Any
 import psycopg
 from psycopg import sql as pgsql
 from psycopg.conninfo import conninfo_to_dict
+from sqlglot import exp
 
 from app import config  # noqa: F401  (loads the repo-root .env into os.environ)
 from app import db_target
@@ -94,6 +95,7 @@ def connect() -> psycopg.Connection:
 
 
 def set_timeouts(pg: psycopg.Connection) -> None:
+    """First statements of every dry run, execution and undo transaction."""
     pg.execute(pgsql.SQL("SET LOCAL statement_timeout = {}").format(pgsql.Literal(f"{STATEMENT_TIMEOUT_MS}ms")))
     pg.execute(pgsql.SQL("SET LOCAL lock_timeout = {}").format(pgsql.Literal(f"{LOCK_TIMEOUT_MS}ms")))
 
@@ -129,6 +131,60 @@ def _linked(edges: Sequence[fkgraph.FkEdge], before: dict[tuple[str, str], tuple
     return out
 
 
+def _single_pass_delete(pg: psycopg.Connection, analysis: Analysis, params: Any, m: Measured, *,
+                        lock: bool, before_write: Callable[[Measured], None] | None) -> bool:
+    """Dry-run DELETE in one execution: DELETE ... RETURNING * yields exactly the before-images,
+    so the statement (and its cascades) need not run twice (keeps the attack suite inside 10 s).
+
+    Only for a plain dry run: the executor locks and captures undo data before the write, and
+    DELETE ... USING would return the joined tables' columns too. The images must be in the
+    order the two-pass path reads them (ORDER BY pk); that is Python's order for integer keys,
+    so anything else is rolled back and measured the two-pass way (returns False)."""
+    if lock or before_write is not None or analysis.statement_type != "DELETE" or analysis.ast is None \
+            or analysis.ast.args.get("using"):
+        return False
+    pg.execute("SAVEPOINT helios_single")
+    cur = _run(pg, with_returning(analysis.ast, None), params)
+    columns = [d.name for d in cur.description or []]
+    rows = cur.fetchall()
+    key = columns.index(m.pk)
+    if not all(type(r[key]) is int for r in rows):
+        pg.execute("ROLLBACK TO SAVEPOINT helios_single")
+        pg.execute("RELEASE SAVEPOINT helios_single")
+        return False
+    pg.execute("RELEASE SAVEPOINT helios_single")
+    rows.sort(key=lambda r: r[key])
+    m.columns = columns
+    m.row_ids = [r[key] for r in rows]
+    m.before_images = [row_image(columns, r) for r in rows]
+    return True
+
+
+def _plain_update_before_images(pg: psycopg.Connection, analysis: Analysis, params: Any, m: Measured, *,
+                                lock: bool, before_write: Callable[[Measured], None] | None) -> bool:
+    """Dry-run UPDATE without a first execution: for a single-table UPDATE (no FROM, no WITH) the
+    rows it changes are exactly SELECT * FROM <same table and alias> WHERE <same condition>, read
+    in the same snapshot. Fills row_ids, columns and before_images like pass 1 + the read would.
+    Only for a plain, unparameterised dry run: the executor locks and captures undo data on the
+    two-pass path, and parameters can bind placeholders in SET that the SELECT would not have."""
+    ast = analysis.ast
+    if lock or before_write is not None or analysis.statement_type != "UPDATE" or ast is None or params \
+            or any(ast.args.get(k) for k in ("from", "from_", "with", "with_", "order", "limit")):
+        return False
+    select = exp.Select(expressions=[exp.Star()]).from_(ast.this.copy())
+    if ast.args.get("where") is not None:
+        select.set("where", ast.args["where"].copy())
+    select = select.order_by(exp.column(m.pk))
+    # A read, not the statement. No params, so a literal % (id % 2) is sent as is.
+    cur = pg.execute(select.sql(dialect="postgres", comments=False))
+    m.columns = [d.name for d in cur.description or []]
+    rows = cur.fetchall()
+    key = m.columns.index(m.pk)
+    m.row_ids = sorted(r[key] for r in rows)
+    m.before_images = [row_image(m.columns, r) for r in rows]
+    return True
+
+
 def measure(pg: psycopg.Connection, analysis: Analysis, params: Any, *, lock_ids: Sequence[Any] = (),
             lock: bool = False, before_write: Callable[[Measured], None] | None = None) -> Measured:
     """Run the statement inside the caller's open transaction and report exactly what it did.
@@ -157,20 +213,25 @@ def measure(pg: psycopg.Connection, analysis: Analysis, params: Any, *, lock_ids
         m.edges = fkgraph.reachable(pg, table)
         counts_before = _counts(pg, m.edges)
 
-        # Pass 1: which rows? Undone straight away, so the before-images can still be read.
-        pg.execute("SAVEPOINT helios_pass1")
-        m.row_ids = sorted(r[0] for r in _run(pg, with_returning(analysis.ast, [pk]), params).fetchall())
-        pg.execute("ROLLBACK TO SAVEPOINT helios_pass1")
-        pg.execute("RELEASE SAVEPOINT helios_pass1")
+        if _single_pass_delete(pg, analysis, params, m, lock=lock, before_write=before_write):
+            m.linked = _linked(m.edges, counts_before, _counts(pg, m.edges))
+            return m
 
-        select_rows = pgsql.SQL("SELECT * FROM {} WHERE {} = ANY(%s) ORDER BY {}").format(
-            ident, pgsql.Identifier(pk), pgsql.Identifier(pk))
-        if lock:
-            wanted = sorted({*m.row_ids, *lock_ids})
-            pg.execute(select_rows + pgsql.SQL(" FOR UPDATE"), (wanted,))
-        cur = pg.execute(select_rows, (m.row_ids,))
-        m.columns = [d.name for d in cur.description or []]
-        m.before_images = [row_image(m.columns, r) for r in cur.fetchall()]
+        if not _plain_update_before_images(pg, analysis, params, m, lock=lock, before_write=before_write):
+            # Pass 1: which rows? Undone straight away, so the before-images can still be read.
+            pg.execute("SAVEPOINT helios_pass1")
+            m.row_ids = sorted(r[0] for r in _run(pg, with_returning(analysis.ast, [pk]), params).fetchall())
+            pg.execute("ROLLBACK TO SAVEPOINT helios_pass1")
+            pg.execute("RELEASE SAVEPOINT helios_pass1")
+
+            select_rows = pgsql.SQL("SELECT * FROM {} WHERE {} = ANY(%s) ORDER BY {}").format(
+                ident, pgsql.Identifier(pk), pgsql.Identifier(pk))
+            if lock:
+                wanted = sorted({*m.row_ids, *lock_ids})
+                pg.execute(select_rows + pgsql.SQL(" FOR UPDATE"), (wanted,))
+            cur = pg.execute(select_rows, (m.row_ids,))
+            m.columns = [d.name for d in cur.description or []]
+            m.before_images = [row_image(m.columns, r) for r in cur.fetchall()]
 
     if before_write is not None:
         before_write(m)
@@ -198,7 +259,9 @@ def describe_error(e: BaseException) -> str:
     if isinstance(e, psycopg.errors.LockNotAvailable):
         return "table busy, could not simulate (another transaction holds a lock)"
     if isinstance(e, psycopg.errors.QueryCanceled):
-        return f"statement ran longer than {STATEMENT_TIMEOUT_MS // 1000} s, could not simulate"
+        limit = (f"{STATEMENT_TIMEOUT_MS / 1000:g} s" if STATEMENT_TIMEOUT_MS >= 1000
+                 else f"{STATEMENT_TIMEOUT_MS} ms")
+        return f"statement ran longer than {limit}, could not simulate"
     if isinstance(e, psycopg.OperationalError):
         return "target database unavailable, could not simulate"
     if isinstance(e, psycopg.Error):
@@ -228,6 +291,8 @@ def simulate(analysis: Analysis, params: Any) -> DryRunOutcome:
     finally:
         try:
             pg.rollback()
+        except psycopg.Error:
+            pass                                       # connection lost: nothing was committed
         finally:
             pg.close()
 
@@ -239,6 +304,7 @@ def estimated_rows(table: str | None) -> int:
         return 0
     try:
         with db_target.connect() as pg:
+            set_timeouts(pg)
             row = pg.execute("SELECT reltuples::bigint FROM pg_class WHERE oid = to_regclass(%s)",
                              (f"public.{table}",)).fetchone()
             if row is None:
