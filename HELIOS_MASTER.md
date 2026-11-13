@@ -1,5 +1,11 @@
 # HELIOS_MASTER.md
 
+> **Plan update, Nov 13:** after Round 1 judge feedback, the plan is now [`docs/PIVOT.md`](docs/PIVOT.md)
+> and the pitch is [`docs/PITCH.md`](docs/PITCH.md). HeliOS is now a safety layer between any AI agent
+> and everything it touches (SQL, files, shell, outbound requests, MCP tools), plugged in through a
+> Claude Code hook or an MCP proxy. This file still describes everything already
+> built, and its rules still apply. Where the two disagree, `docs/PIVOT.md` wins.
+
 Single source of truth for building, demoing and pitching HeliOS at COLOSSUS 3.0 (Open Innovation track). Claude Code builds from this file plus `contracts/`.
 
 **Team:** Niranjan, Subhash, Rohan (Claude Pro, Claude Code), Sagar (Antigravity; design, deck, video, presentation).
