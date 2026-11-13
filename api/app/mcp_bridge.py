@@ -7,7 +7,7 @@ An outside agent gets three tools and no database connection:
   search_knowledge(query, k)  -> the HeliOS knowledge base, untrusted text fenced off
 
 It talks to the running HeliOS API over its REST contract only (contracts/api.md), so it
-imports nothing from app.eye or app.executor and cannot bypass the interceptor. Approval stays
+imports nothing from the Eye or the executor packages and cannot bypass the interceptor. Approval stays
 a signed human action in the HeliOS UI.
 
 Run (stdio):  cd api && uv run python -m app.mcp_bridge
