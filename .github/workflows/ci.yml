@@ -24,12 +24,13 @@ jobs:
       - name: Install (locked)
         run: uv sync --locked
       # Skipped until seed/seed_demo.py exists (docs/ARCHITECTURE.md section 9).
-      - name: Start Postgres and seed the demo database
+      - name: Start Postgres and seed the demo database and the app store
         if: hashFiles('seed/seed_demo.py') != ''
         working-directory: .
         run: |
           docker compose up -d --wait db
           cd api && uv run python ../seed/seed_demo.py
+          uv run python ../seed/seed_app.py
       - name: Unit tests
         run: uv run pytest tests/unit -q
       - name: Demo-path smoke (real modules, real Postgres; relaxed mode, see the test's docstring)
