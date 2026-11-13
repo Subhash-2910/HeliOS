@@ -24,7 +24,7 @@ export interface FreezeFrameProps {
 /**
  * The part of the freeze choreography that does not depend on the layout
  * (§6.2): the screen dims to 40%, the panel springs from 0.96 to 1, a thin red
- * ring pulses twice (the Border Beam is dropped, TRANSFER_PLAN §4.2).
+ * ring pulses twice (no Border Beam).
  * Fills its nearest positioned ancestor.
  */
 export function FreezeFrame({ label, safe, intro = true, autoFocus = false, onDismiss, children }: FreezeFrameProps) {
@@ -123,7 +123,7 @@ export function FreezeActions({ safe, canUseSafer, onKill, onUseSafer, onApprove
           </Button>
         ) : null}
         <Button variant="primary" size="lg" disabled onClick={onApprove}>
-          Signing: next wave
+          Signing: coming soon
         </Button>
       </span>
     </div>
