@@ -134,7 +134,7 @@ def test_by_alias_serialisation(tmp_path: Path) -> None:
     assert "class" in model.model_dump(by_alias=True)["results"][0]
 
 
-def test_route_404_before_any_run_and_unavailable_service() -> None:
+def test_route_404_before_any_run() -> None:
     from fastapi.testclient import TestClient
 
     from app.main import app
@@ -143,16 +143,3 @@ def test_route_404_before_any_run_and_unavailable_service() -> None:
     with TestClient(app) as c:
         r = c.get("/api/incidents/last")
         assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
-        if incidents.load_service() is None:
-            r = c.post("/api/incidents/run")
-            assert r.status_code == 503 and r.json()["error"]["code"] == "GATE_UNAVAILABLE"
-
-
-def test_load_service_missing_returns_none(monkeypatch: pytest.MonkeyPatch) -> None:
-    import importlib
-
-    def fail(name: str) -> Any:
-        raise ModuleNotFoundError(name)
-
-    monkeypatch.setattr(importlib, "import_module", fail)
-    assert incidents.load_service() is None

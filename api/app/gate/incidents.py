@@ -11,7 +11,6 @@ CLI: python -m app.gate.incidents   (python helios.py incidents)
 
 from __future__ import annotations
 
-import importlib
 import json
 import sys
 import time
@@ -32,16 +31,6 @@ PostResult = Callable[[GateResult], GateResultResponse]
 
 _last: dict[str, Any] | None = None
 
-
-def load_service() -> Any | None:
-    """The gate service module, or None when it is not available (yet)."""
-    try:
-        mod = importlib.import_module("app.gate.service")
-    except ImportError:
-        return None
-    if not (hasattr(mod, "submit") and hasattr(mod, "post_result")):
-        return None
-    return mod
 
 
 def last() -> dict[str, Any] | None:
@@ -138,11 +127,9 @@ def run(submit: Submit, post_result: PostResult, *, on_progress: Progress | None
 
 
 def main() -> int:
-    svc = load_service()
-    if svc is None:
-        print("[incidents] app.gate.service is not available; cannot run", file=sys.stderr)
-        return 2
-    summary = run(svc.submit, svc.post_result)
+    from app.gate import service
+
+    summary = run(service.submit, service.post_result)
     for r in summary["results"]:
         if not r["ok"]:
             print(f"  MISS {r['id']}  {r['detail']}")
