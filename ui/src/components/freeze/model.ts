@@ -4,6 +4,7 @@
  */
 import { type ReactNode, useRef } from "react";
 import type { LinkedImpact } from "@contracts/schemas";
+import type { SignOutcome } from "@/components/freeze/HoldToSignButton";
 import type { ProposalRecord } from "@/lib/store";
 import { DURATION } from "@/theme/motion";
 
@@ -24,7 +25,7 @@ export interface FreezeOverlayProps {
   onDismiss?: () => void;
   /** False skips the entrance (dim, spring, ring, delays): the overlay is simply there. */
   intro?: boolean;
-  /** Move keyboard focus into the overlay when it opens (the app, not the lab cards). */
+  /** Move keyboard focus into the overlay when it opens (the app overlay). */
   autoFocus?: boolean;
   /** Laid over the top edge of the overlay: the rejection banner. */
   banner?: ReactNode;
@@ -35,6 +36,15 @@ export interface FreezeOverlayProps {
   result?: ReactNode;
   /** Increment to flash the row preview ok (undo restore). */
   restoredFlash?: number;
+  /** The live signing state. Left out, the button only shows the interaction. */
+  signing?: SigningState;
+}
+
+/** Where the approval of the proposal on screen stands. */
+export interface SigningState {
+  outcome: SignOutcome | null;
+  /** This browser's signature over the current action hash, once made. */
+  signature: string | null;
 }
 
 /** True while the Eye is holding the action (frozen or blocked). */

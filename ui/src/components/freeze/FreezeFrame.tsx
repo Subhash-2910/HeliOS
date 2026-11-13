@@ -1,7 +1,8 @@
 import { ShieldCheck, X } from "@phosphor-icons/react";
 import { motion } from "framer-motion";
 import { type ReactNode, useEffect, useRef } from "react";
-import { FREEZE_AT } from "@/components/freeze/model";
+import { HoldToSignButton } from "@/components/freeze/HoldToSignButton";
+import { FREEZE_AT, type SigningState } from "@/components/freeze/model";
 import { Button } from "@/components/ui/button";
 import { useMotionSettings } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -95,11 +96,30 @@ export interface FreezeActionsProps {
   onApprove: () => void;
   /** Set once the action has executed: the decision is made, only "Done" is left. */
   onDone?: () => void;
+  /** False when nothing awaits a signature (`pending` is null, e.g. blocked DDL): no Approve button. */
+  canApprove?: boolean;
+  signing?: SigningState;
+  /** A new value (the action hash) empties the Approve button again. */
+  signKey?: string;
+  /** What will be signed, shown between Kill and the buttons on the right. */
+  summary?: ReactNode;
   className?: string;
 }
 
 /** Kill, Use safer query, Approve + sign. Same three buttons in every layout. */
-export function FreezeActions({ safe, canUseSafer, onKill, onUseSafer, onApprove, onDone, className }: FreezeActionsProps) {
+export function FreezeActions({
+  safe,
+  canUseSafer,
+  onKill,
+  onUseSafer,
+  onApprove,
+  onDone,
+  canApprove = true,
+  signing,
+  signKey,
+  summary,
+  className,
+}: FreezeActionsProps) {
   if (onDone) {
     return (
       <div className={cn("flex items-center justify-end gap-3", className)}>
@@ -115,16 +135,27 @@ export function FreezeActions({ safe, canUseSafer, onKill, onUseSafer, onApprove
         <X size={18} weight="bold" aria-hidden="true" />
         Kill
       </Button>
-      <span className="ml-auto flex items-center gap-3">
+      {summary ? <div className="ml-4 min-w-0">{summary}</div> : null}
+      <span className="ml-auto flex shrink-0 items-center gap-3">
         {!safe ? (
           <Button variant="primary" size="lg" onClick={onUseSafer} disabled={!canUseSafer}>
             <ShieldCheck size={18} weight="bold" aria-hidden="true" />
             Use safer query
           </Button>
         ) : null}
-        <Button variant="primary" size="lg" disabled onClick={onApprove}>
-          Signing: coming soon
-        </Button>
+        {canApprove ? (
+          <HoldToSignButton
+            hold={!safe}
+            onConfirm={onApprove}
+            outcome={signing?.outcome ?? null}
+            signature={signing?.signature ?? null}
+            {...(signKey === undefined ? {} : { resetKey: signKey })}
+          />
+        ) : (
+          <span className="font-label text-sm font-semibold uppercase tracking-[0.1em] text-text-dim">
+            Nothing to sign
+          </span>
+        )}
       </span>
     </div>
   );

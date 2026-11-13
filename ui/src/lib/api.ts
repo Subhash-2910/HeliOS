@@ -41,9 +41,13 @@ export const API_BASE_URL: string = (
 
 /** Codes the client adds for failures that never produced an envelope. */
 export type ClientErrorCode = "NETWORK" | "BAD_RESPONSE";
-export type ApiErrorCode = ErrorCode | ClientErrorCode;
+/** Codes the API sends that the contracts enum does not list yet. */
+export type ExtraServerCode = "EXECUTION_FAILED" | "VALIDATION";
+export type ApiErrorCode = ErrorCode | ExtraServerCode | ClientErrorCode;
 
-const ERROR_CODES: Record<ErrorCode, true> = {
+const ERROR_CODES: Record<ErrorCode | ExtraServerCode, true> = {
+  EXECUTION_FAILED: true,
+  VALIDATION: true,
   DB_DOWN: true,
   TOO_LARGE: true,
   UNSUPPORTED: true,
@@ -62,7 +66,7 @@ const ERROR_CODES: Record<ErrorCode, true> = {
   NOT_FOUND: true,
 };
 
-function isErrorCode(value: unknown): value is ErrorCode {
+function isErrorCode(value: unknown): value is ErrorCode | ExtraServerCode {
   return typeof value === "string" && Object.hasOwn(ERROR_CODES, value);
 }
 
