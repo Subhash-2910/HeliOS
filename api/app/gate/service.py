@@ -155,7 +155,10 @@ def _sync_sql(c: sqlite3.Connection, row: sqlite3.Row) -> sqlite3.Row:
 # ---------------------------------------------------------------- submit
 
 def _approved_match(c: sqlite3.Connection, session_ref: str, action_hash: str) -> str | None:
+    # A SQL hold (proposal_id set) is approved on the proposals route and HeliOS runs it itself, so it
+    # must never vouch for a later identical call: that call is reviewed again as a new proposal.
     row = c.execute("SELECT id FROM gate_actions WHERE session_ref = ? AND action_hash = ? AND status = 'approved'"
+                    " AND json_extract(verdict, '$.proposal_id') IS NULL"
                     " AND expires_at > ? ORDER BY created_at DESC LIMIT 1", (session_ref, action_hash, _now())).fetchone()
     return row["id"] if row else None
 
