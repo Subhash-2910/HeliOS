@@ -23,6 +23,7 @@ import type {
   InterceptorSubmitRequest,
   KillResponse,
   KnowledgeSearchResponse,
+  LlmCallsResponse,
   PolicyResponse,
   PostMessageRequest,
   ProposalBundle,
@@ -272,6 +273,9 @@ export const api = {
   verifyAudit: (o?: CallOptions) => request<AuditVerifyResponse>("GET", "/api/audit/verify", o),
 
   // P1
+  /** Newest first. Without a session id it lists the calls of every session. */
+  listLlmCalls: (sessionId?: string | null, o?: CallOptions) =>
+    request<LlmCallsResponse>("GET", "/api/llm-calls", { ...o, query: { session_id: sessionId } }),
   getPolicy: (o?: CallOptions) => request<PolicyResponse>("GET", "/api/policy", o),
   putPolicy: (body: UpdatePolicyRequest, o?: CallOptions) =>
     request<PolicyResponse>("PUT", "/api/policy", { ...o, body }),
