@@ -15,7 +15,7 @@ const PORT = 4179;
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: ["demo-path.spec.ts", "edge-cases.spec.ts", "interceptor.spec.ts", "agents.spec.ts", "freeze-short-window.spec.ts"],
+  testMatch: ["demo-path.spec.ts", "edge-cases.spec.ts", "interceptor.spec.ts", "agents.spec.ts", "freeze-short-window.spec.ts", "command-palette.spec.ts"],
   fullyParallel: false,
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
