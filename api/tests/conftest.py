@@ -8,6 +8,8 @@ so CI without a database stays green):
     pg_target     the database is up and seeded
     fresh_target  helios_demo is recreated from the helios_seed template before and after the
                   test, like `python helios.py reset` step 1. Use it for anything that commits.
+                  HELIOS_TEST_NO_RESET=1 skips these tests (when the database is shared with a
+                  running demo or another session).
     seeded_app    a private copy of seed/app_seed.sqlite (policy, workflows, indexed docs)
 """
 
@@ -49,6 +51,8 @@ def pg_target() -> None:
 
 @pytest.fixture
 def fresh_target(pg_target: None) -> Iterator[None]:
+    if os.environ.get("HELIOS_TEST_NO_RESET") == "1":
+        pytest.skip("HELIOS_TEST_NO_RESET=1: helios_demo is shared, not recreating it")
     restore_target()
     yield
     restore_target()

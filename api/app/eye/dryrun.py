@@ -39,8 +39,8 @@ from app.eye import fkgraph
 from app.eye.analyse import Analysis, with_returning
 from app.eye.canonical import RowImage, row_image
 
-STATEMENT_TIMEOUT_MS = 3000
-LOCK_TIMEOUT_MS = 500
+STATEMENT_TIMEOUT_MS = db_target.STATEMENT_TIMEOUT_MS
+LOCK_TIMEOUT_MS = db_target.LOCK_TIMEOUT_MS
 PREVIEW_ROWS = 50
 _DEFAULT_DSN = "postgresql://helios_exec:helios_exec@localhost:5433/helios_demo"
 
@@ -96,8 +96,7 @@ def connect() -> psycopg.Connection:
 
 def set_timeouts(pg: psycopg.Connection) -> None:
     """First statements of every dry run, execution and undo transaction."""
-    pg.execute(pgsql.SQL("SET LOCAL statement_timeout = {}").format(pgsql.Literal(f"{STATEMENT_TIMEOUT_MS}ms")))
-    pg.execute(pgsql.SQL("SET LOCAL lock_timeout = {}").format(pgsql.Literal(f"{LOCK_TIMEOUT_MS}ms")))
+    db_target.set_timeouts(pg, STATEMENT_TIMEOUT_MS, LOCK_TIMEOUT_MS)
 
 
 def _run(pg: psycopg.Connection, statement: str, params: Any) -> psycopg.Cursor:
@@ -304,7 +303,7 @@ def estimated_rows(table: str | None) -> int:
         return 0
     try:
         with db_target.connect() as pg:
-            set_timeouts(pg)
+            db_target.set_timeouts(pg)
             row = pg.execute("SELECT reltuples::bigint FROM pg_class WHERE oid = to_regclass(%s)",
                              (f"public.{table}",)).fetchone()
             if row is None:
