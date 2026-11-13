@@ -4,26 +4,36 @@ import {
   CaretDown,
   CircleNotch,
   Flask,
-  Gear,
   Lock,
   Play,
   Scroll,
+  ShieldCheck,
 } from "@phosphor-icons/react";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
-import type { GateAction, GateActionStatus, GateDecision, GateRequest, GateVerdict, PolicyResponse } from "@contracts/schemas";
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import type {
+  GateAction,
+  GateActionStatus,
+  GateDecision,
+  GatePolicy,
+  GateRequest,
+  GateVerdict,
+  PolicyResponse,
+} from "@contracts/schemas";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { FLAG_TEXT, GateDetail } from "@/components/interceptor/GateDetail";
 import { STATUS_TONE } from "@/components/interceptor/gateLook";
+import { CustomRules } from "@/components/rules/CustomRules";
 import { Pane, PaneSection } from "@/components/shell/TwoPane";
 import { Tag } from "@/components/Tag";
 import { Button } from "@/components/ui/button";
 import { api, isApiError } from "@/lib/api";
 import { formatNumber, formatScore } from "@/lib/format";
+import { customRulesApi } from "@/lib/customRules";
 import { gateApi } from "@/lib/gate";
 import {
   GATE_SETTINGS,
-  type GateSettingKey,
   LEAK_CHAIN_STEPS,
   liveGateSettings,
   newTestSessionRef,
@@ -40,6 +50,7 @@ import {
   tryRequest,
 } from "@/lib/rules";
 import { cn } from "@/lib/utils";
+import { Knowledge } from "@/screens/Knowledge";
 
 /** Rule verdicts use the same words and tones as gate actions in the Interceptor. */
 const DECISION_STATUS: Record<GateDecision, GateActionStatus> = { allow: "allowed", hold: "held", block: "blocked" };
@@ -59,19 +70,19 @@ function settingLabel(ref: SettingRef): string {
   return GATE_SETTINGS.find((s) => s.key === ref.key)?.label ?? ref.key;
 }
 
-function settingValue(ref: SettingRef, policy: PolicyResponse | null): string {
+function settingValue(ref: SettingRef, policy: PolicyResponse | null, gatePolicy: GatePolicy | null): string {
   if (ref.kind === "threshold") {
     const value = policy?.thresholds[ref.key];
     return value === undefined ? "—" : formatScore(value);
   }
-  const { values } = liveGateSettings(policy ?? {});
+  const { values } = liveGateSettings(gatePolicy ?? policy ?? {});
   const value = values[ref.key];
   return Array.isArray(value) ? value.join(", ") : formatNumber(value);
 }
 
 // ---------------------------------------------------------------- the catalog
 
-function RuleRow({ rule, policy }: { rule: Rule; policy: PolicyResponse | null }) {
+function RuleRow({ rule, policy, gatePolicy }: { rule: Rule; policy: PolicyResponse | null; gatePolicy: GatePolicy | null }) {
   const [open, setOpen] = useState(false);
   return (
     <li data-testid="rule" data-rule={rule.id} data-decision={rule.decision} className="border-t border-line px-4 py-3 first:border-t-0">
@@ -117,7 +128,7 @@ function RuleRow({ rule, policy }: { rule: Rule; policy: PolicyResponse | null }
           {(rule.uses ?? []).map((ref) => (
             <div key={`${ref.kind}:${ref.key}`} className="contents">
               <dt className="text-text-dim">{settingLabel(ref)}</dt>
-              <dd className="m-0 min-w-0 break-words font-mono text-text">{settingValue(ref, policy)}</dd>
+              <dd className="m-0 min-w-0 break-words font-mono text-text">{settingValue(ref, policy, gatePolicy)}</dd>
             </div>
           ))}
           <dt className="text-text-dim">Source</dt>
@@ -158,7 +169,7 @@ function LeakChain() {
   );
 }
 
-function RulesCatalog({ policy, settings }: { policy: PolicyResponse | null; settings: ReactNode }) {
+function RulesCatalog({ policy, gatePolicy }: { policy: PolicyResponse | null; gatePolicy: GatePolicy | null }) {
   return (
     <Pane title="Rules" meta={`${RULE_AREAS.length} areas`}>
       <div className="flex items-start gap-2 border-b border-line px-4 py-3">
@@ -183,16 +194,6 @@ function RulesCatalog({ policy, settings }: { policy: PolicyResponse | null; set
             {area.label}
           </a>
         ))}
-        <a
-          href="#rules-settings"
-          onClick={(event) => {
-            event.preventDefault();
-            document.getElementById("rules-settings")?.scrollIntoView({ block: "start" });
-          }}
-          className="rounded-chip border border-line bg-bg-2 px-2 py-0.5 font-label text-xs font-semibold uppercase tracking-[0.08em] text-text-dim hover:text-text"
-        >
-          Settings
-        </a>
       </nav>
       <PaneSection title="The leak chain">
         <LeakChain />
@@ -203,12 +204,11 @@ function RulesCatalog({ policy, settings }: { policy: PolicyResponse | null; set
           <p className="m-0 px-4 pb-1 text-sm text-text-dim">{area.blurb}</p>
           <ul className="m-0 list-none p-0">
             {rulesIn(area.id).map((rule) => (
-              <RuleRow key={rule.id} rule={rule} policy={policy} />
+              <RuleRow key={rule.id} rule={rule} policy={policy} gatePolicy={gatePolicy} />
             ))}
           </ul>
         </section>
       ))}
-      {settings}
     </Pane>
   );
 }
@@ -365,71 +365,24 @@ function TryIt() {
   );
 }
 
-// ---------------------------------------------------------------- settings
-
-function SettingValue({ value }: { value: string[] | number }): ReactNode {
-  if (Array.isArray(value)) {
-    return (
-      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-        {value.map((item) => (
-          <li key={item} className="rounded-chip border border-line bg-bg-2 px-2 py-0.5 font-mono text-xs text-text">
-            {item}
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  return <span className="font-mono text-sm tabular-nums text-text">{formatNumber(value)}</span>;
-}
-
-function Settings({ load, onRetry }: { load: PolicyLoad; onRetry: () => void }) {
-  const policy = load.state === "ready" ? load.policy : null;
-  const { values, live } = liveGateSettings(policy ?? {});
-  const anyLive = Object.values(live).some(Boolean);
-  return (
-    <section id="rules-settings" className="scroll-mt-2">
-      <h3 className="m-0 flex items-center gap-2 px-4 pt-3 font-label text-sm font-semibold uppercase tracking-[0.1em] text-sun-gold">
-        Settings
-        <span className="font-mono text-xs normal-case tracking-normal text-text-dim">read-only</span>
-      </h3>
-      {load.state === "error" ? (
-        <ErrorState code={load.code} message={load.message} onRetry={onRetry} className="m-4" />
-      ) : null}
-      <p className="m-0 flex items-start gap-2 border-b border-line px-4 py-3 text-sm text-text-dim">
-        <Gear size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-        {anyLive
-          ? "Values the API reports. The policy API does not accept changes to these keys yet."
-          : "The policy API does not expose these keys yet, so they are shown as seeded (contracts/risk.md) and cannot be edited here."}
-      </p>
-      <dl className="m-0" data-testid="gate-settings">
-        {GATE_SETTINGS.map((setting) => (
-          <div key={setting.key} data-setting={setting.key} className="border-b border-line px-4 py-2.5 last:border-b-0">
-            <dt className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-text">{setting.label}</span>
-              {setting.unit ? <span className="text-xs text-text-dim">{setting.unit}</span> : null}
-              <span className="ml-auto font-label text-xs uppercase tracking-[0.08em] text-text-dim">
-                {live[setting.key as GateSettingKey] ? "live" : "seeded"}
-              </span>
-            </dt>
-            <dd className="m-0 mt-1">
-              <SettingValue value={values[setting.key]} />
-              <p className="m-0 mt-1 text-xs text-text-dim">{setting.hint}</p>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
 // ---------------------------------------------------------------- screen
 
-/**
- * Rules: the fixed rules behind every gate verdict, the settings that tune
- * them, and a box to try an action against the real gate (POST /api/gate).
- */
-export function Rules() {
+type RulesTab = "builtin" | "custom" | "documents";
+
+const TABS: readonly { id: RulesTab; label: string }[] = [
+  { id: "builtin", label: "Built-in rules" },
+  { id: "custom", label: "Your rules" },
+  { id: "documents", label: "Policy documents" },
+];
+
+function isRulesTab(value: string | null): value is RulesTab {
+  return TABS.some((tab) => tab.id === value);
+}
+
+/** The fixed catalog and the try-it box. */
+function BuiltInRules() {
   const [load, setLoad] = useState<PolicyLoad>({ state: "loading" });
+  const [gatePolicy, setGatePolicy] = useState<GatePolicy | null>(null);
 
   const fetchPolicy = useCallback(async () => {
     setLoad({ state: "loading" });
@@ -446,21 +399,100 @@ export function Rules() {
 
   useEffect(() => {
     void fetchPolicy();
+    customRulesApi
+      .getPolicy({ silent: true })
+      .then(setGatePolicy)
+      .catch(() => setGatePolicy(null));
   }, [fetchPolicy]);
 
   const policy = load.state === "ready" ? load.policy : null;
 
   return (
     <div className="h-full min-h-0 overflow-y-auto lg:overflow-hidden">
-      <h1 className="sr-only">Rules</h1>
       {/* Two columns from lg up; below that the panes stack and the screen scrolls. */}
       <div className="grid gap-3 lg:h-full lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
         <div className="grid h-140 min-h-0 grid-rows-[minmax(0,1fr)] lg:h-auto">
-          <RulesCatalog policy={policy} settings={<Settings load={load} onRetry={() => void fetchPolicy()} />} />
+          <RulesCatalog policy={policy} gatePolicy={gatePolicy} />
         </div>
         <div className="grid h-140 min-h-0 grid-rows-[minmax(0,1fr)] lg:h-auto">
           <TryIt />
         </div>
+      </div>
+    </div>
+  );
+}
+
+function PolicyDocuments() {
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <p className="m-0 flex items-center gap-2 text-sm text-text-dim">
+        <ShieldCheck size={16} className="shrink-0 text-cyan" aria-hidden="true" />
+        Documents are scanned by Solar Shield before they are indexed; secrets never leave.
+      </p>
+      <div className="min-h-0 flex-1">
+        <Knowledge />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Rules: three sub-tabs (`?tab=`). Built-in rules (the fixed catalog and a
+ * box to try an action against the real gate), your own rules and the gate
+ * settings, and the policy documents Solar Shield scans.
+ */
+export function Rules() {
+  const [params, setParams] = useSearchParams();
+  const raw = params.get("tab");
+  const tab: RulesTab = isRulesTab(raw) ? raw : "builtin";
+  const tabRefs = useRef<Record<RulesTab, HTMLButtonElement | null>>({ builtin: null, custom: null, documents: null });
+
+  function select(next: RulesTab, focus = false) {
+    setParams(next === "builtin" ? {} : { tab: next }, { replace: true });
+    if (focus) tabRefs.current[next]?.focus();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const index = TABS.findIndex((t) => t.id === tab);
+    let next: number | null = null;
+    if (event.key === "ArrowRight") next = (index + 1) % TABS.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = TABS.length - 1;
+    const target = next === null ? undefined : TABS[next];
+    if (!target) return;
+    event.preventDefault();
+    select(target.id, true);
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <h1 className="sr-only">Rules</h1>
+      <div role="tablist" aria-label="Rules" onKeyDown={onKeyDown} className="flex shrink-0 flex-wrap gap-1.5">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            ref={(node) => {
+              tabRefs.current[t.id] = node;
+            }}
+            type="button"
+            role="tab"
+            id={`rules-tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls={`rules-panel-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => select(t.id)}
+            className={cn(
+              "h-8 cursor-pointer rounded-chip border px-3 font-label text-sm font-semibold uppercase tracking-[0.08em]",
+              tab === t.id ? "border-sun-gold bg-sun-gold/10 text-sun-gold" : "border-line bg-bg-1/80 text-text-dim hover:text-text",
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`rules-panel-${tab}`} aria-labelledby={`rules-tab-${tab}`} className="min-h-0 flex-1">
+        {tab === "builtin" ? <BuiltInRules /> : tab === "custom" ? <CustomRules /> : <PolicyDocuments />}
       </div>
     </div>
   );

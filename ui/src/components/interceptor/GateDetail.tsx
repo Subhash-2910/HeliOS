@@ -42,6 +42,7 @@ export const FLAG_TEXT: Record<GateIndicator, string> = {
   TOOL_CHANGED: "The tool changed since it was approved",
   SENSITIVE_READ: "Reads sensitive data",
   UNTRUSTED_READ: "Reads untrusted content",
+  CUSTOM_RULE: "Matches a rule your team added",
 };
 
 /** Labels for the counts the API sends; any other key is shown under its own name. */
