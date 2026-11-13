@@ -16,7 +16,7 @@ from app import approvals, executor, eye
 from app.errors import ApiError
 from app.eye.alternatives import alternative as safer_alternative
 from app.schemas import (
-    ApproveResponse, InterceptorSubmitRequest, KillResponse, ProposalBundle, SignedApproval,
+    ApproveResponse, ExecutionListResponse, InterceptorSubmitRequest, KillResponse, ProposalBundle, SignedApproval,
     UndoResponse,
 )
 
@@ -60,6 +60,12 @@ async def approve(request: Request, proposal_id: str, body: SignedApproval) -> A
 @router.post("/proposals/{proposal_id}/kill")
 async def kill(request: Request, proposal_id: str) -> KillResponse:
     return KillResponse.model_validate(eye.kill(request.app.state.db, proposal_id))
+
+
+@router.get("/executions")
+async def list_executions(request: Request, limit: int = 50) -> ExecutionListResponse:
+    """Audit + Undo screen: every execution, newest first, with its status and rows affected."""
+    return ExecutionListResponse.model_validate({"executions": executor.list_executions(request.app.state.db, limit)})
 
 
 @router.post("/executions/{execution_id}/undo")
