@@ -14,6 +14,7 @@ Usage: python helios.py <command>
   test    Unit tests (pytest api/tests/unit)
   smoke   End-to-end demo path (pytest api/tests/e2e)
   suite   Attack suite from fixtures/attack_suite.json
+  incidents  Incident replays and harmless set through the gate
   doctor  Check this laptop is ready to code on and to demo from (changes nothing)
 
 Pieces that do not exist yet (API, UI, seed scripts) are skipped with a
@@ -418,6 +419,12 @@ def cmd_suite() -> None:
     sys.exit(res.returncode)
 
 
+def cmd_incidents() -> None:
+    start_postgres()
+    res = run([*python_cmd(), "-m", "app.gate.incidents"], cwd=API_DIR, env=load_dotenv(), check=False)
+    sys.exit(res.returncode)
+
+
 def _version(cmd: list[str]) -> str | None:
     exe = shutil.which(cmd[0])
     if exe is None:
@@ -557,7 +564,7 @@ def cmd_doctor() -> None:
 
 COMMANDS = {
     "up": cmd_up, "down": cmd_down, "reset": cmd_reset, "seed": cmd_seed,
-    "test": cmd_test, "smoke": cmd_smoke, "suite": cmd_suite, "doctor": cmd_doctor,
+    "test": cmd_test, "smoke": cmd_smoke, "suite": cmd_suite, "incidents": cmd_incidents, "doctor": cmd_doctor,
 }
 
 
