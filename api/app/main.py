@@ -13,7 +13,7 @@ from app import errors
 from app.config import settings
 from app.db_app import init_db
 from app.gate import service as gate_service
-from app.routers import audit, dev, docs, gate, proposals, sessions, suite, system, workflows
+from app.routers import audit, dev, docs, gate, incidents, proposals, sessions, suite, system, workflows
 from app.ui_static import mount_ui
 from app.ws import hub
 
@@ -39,7 +39,7 @@ errors.install(app)
 
 # Routers that exist so far. Each feature adds its own router here when it lands
 # (workflows later).
-for r in (system, docs, proposals, sessions, audit, suite, workflows, gate):
+for r in (system, docs, proposals, sessions, audit, suite, workflows, gate, incidents):
     app.include_router(r.router)
 if settings.dev:
     app.include_router(dev.router)
