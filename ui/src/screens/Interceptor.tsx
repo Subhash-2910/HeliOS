@@ -59,7 +59,12 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 /** The live feed of everything the connected agents try to do, with the review queue on top. */
-function GateView({ switcher }: { switcher: React.ReactNode }) {
+function GateView({ switcher, sessionRef, onClearSession }: {
+  switcher: React.ReactNode;
+  /** From the Agents tab: only this agent session's actions. */
+  sessionRef: string | null;
+  onClearSession: () => void;
+}) {
   const byId = useGateStore((s) => s.byId);
   const status = useGateStore((s) => s.status);
   const error = useGateStore((s) => s.error);
@@ -74,7 +79,10 @@ function GateView({ switcher }: { switcher: React.ReactNode }) {
     initGateFeed();
   }, []);
 
-  const all = useMemo(() => sortedActions(byId), [byId]);
+  const all = useMemo(
+    () => sortedActions(byId).filter((a) => sessionRef === null || a.request.session_ref === sessionRef),
+    [byId, sessionRef],
+  );
   const agents = useMemo(() => [...new Set(all.map((a) => a.request.agent.name))].sort(), [all]);
   const shown = useMemo(() => all.filter((a) => matchesFilters(a, filters)), [all, filters]);
   // The queue ignores the decision and category filters: a hold must never be filtered out of sight.
@@ -126,6 +134,16 @@ function GateView({ switcher }: { switcher: React.ReactNode }) {
             onSelect={select}
             hotkey={HOLD_HOTKEY.toUpperCase()}
           />
+          {sessionRef !== null ? (
+            <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1.5 text-xs text-text-dim">
+              <span className="min-w-0 truncate">
+                One session: <span className="font-mono">{sessionRef}</span>
+              </span>
+              <button type="button" className="ml-auto shrink-0 underline underline-offset-2" onClick={onClearSession}>
+                Show all
+              </button>
+            </div>
+          ) : null}
           <FilterBar agents={agents} filters={filters} onChange={setFilters} />
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             {status === "error" && error ? (
@@ -182,6 +200,7 @@ function GateView({ switcher }: { switcher: React.ReactNode }) {
 export function Interceptor() {
   const [params, setParams] = useSearchParams();
   const view: View = params.get("view") === "sql" ? "sql" : "actions";
+  const sessionRef = params.get("session_ref");
   const switcher = (
     <ViewSwitch
       view={view}
@@ -191,7 +210,7 @@ export function Interceptor() {
 
   return (
     <div className="@container h-full min-h-0">
-      {view === "sql" ? <SqlConsole actions={switcher} /> : <GateView switcher={switcher} />}
+      {view === "sql" ? <SqlConsole actions={switcher} /> : <GateView switcher={switcher} sessionRef={sessionRef} onClearSession={() => setParams({}, { replace: true })} />}
     </div>
   );
 }

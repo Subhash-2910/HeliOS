@@ -37,6 +37,17 @@ test.describe("interceptor at 1280x720", () => {
     expect(pageErrors, "page errors").toEqual([]);
   });
 
+  test("a session link from the Agents tab narrows the feed to that session", async ({ page }) => {
+    const ref = gateStory.wipe.request.session_ref;
+    await page.goto(`/interceptor?session_ref=${ref}`);
+    await expect(page.getByText(`One session: ${ref}`)).toBeVisible();
+    await expect(page.getByTestId("gate-row")).toHaveCount(gateStory.all().filter((a) => a.request.session_ref === ref).length);
+    await page.goto("/interceptor?session_ref=sess_nobody");
+    await expect(page.getByTestId("gate-row")).toHaveCount(0);
+    await page.getByRole("button", { name: "Show all" }).click();
+    await expect(page.getByTestId("gate-row")).toHaveCount(gateStory.all().length);
+  });
+
   test("the feed shows one row per action, newest first, and new rows arrive live", async ({ page }) => {
     await page.goto("/interceptor");
     const rows = page.getByTestId("gate-row");
