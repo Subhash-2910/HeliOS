@@ -4,6 +4,7 @@ import { DesktopShell } from "@/components/shell/DesktopShell";
 import { Toaster } from "@/components/shell/Toaster";
 import { type ReducedMotionSetting, useSettingsStore } from "@/lib/store";
 import { Agent } from "@/screens/Agent";
+import { Agents } from "@/screens/Agents";
 import { AuditUndo } from "@/screens/AuditUndo";
 import { Desktop } from "@/screens/Desktop";
 import { Inspector } from "@/screens/Inspector";
@@ -36,6 +37,7 @@ export function App() {
             <Route path="desktop" element={<Desktop />} />
             <Route path="knowledge" element={<Knowledge />} />
             <Route path="agent" element={<Agent />} />
+            <Route path="agents" element={<Agents />} />
             <Route path="interceptor" element={<Interceptor />} />
             <Route path="workflows" element={<Workflows />} />
             <Route path="scoreboard" element={<Scoreboard />} />
