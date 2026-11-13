@@ -99,7 +99,7 @@ def main() -> None:
     conn.executemany("INSERT INTO policy (key, value) VALUES (?, ?)",
                      [(k, json.dumps(v)) for k, v in POLICY.items()])
 
-    # WAVE 3 (Niranjan): re-enable once app/chariot lands (docs/TRANSFER_PLAN.md section 8).
+    # Re-enable once app/chariot (Sun Chariot) exists: it compiles the demo workflow.
     # seed_workflow(conn, now)
 
     # Knowledge: schema + policy are trusted, tickets are untrusted (HELIOS_MASTER.md 2.3).
