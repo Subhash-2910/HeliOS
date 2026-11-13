@@ -198,7 +198,7 @@
   }
 }
 
-/* Reduced motion: the OS setting, unless the /lab control overrides it
+/* Reduced motion: the OS setting, unless the app setting overrides it
    (data-reduced-motion on <html>: system | on | off). */
 @media (prefers-reduced-motion: reduce) {
   html:not([data-reduced-motion="off"]) .retro-grid-lines {

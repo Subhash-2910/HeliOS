@@ -1,10 +1,10 @@
 /**
  * Motion constants from HELIOS_MASTER.md §6.2, scaled by a global speed
- * multiplier (set from /lab, applies app-wide).
+ * multiplier (applies app-wide).
  *
  * Durations below are in milliseconds at 1x. Never use them raw in a
  * transition: go through `secs()` (Framer Motion), `ms()` (CSS, NumberFlow,
- * timers) or `spring()` so the lab speed control reaches every animation.
+ * timers) or `spring()` so the speed setting reaches every animation.
  */
 
 export const SPEEDS = [1, 0.5, 0.25, 0.1] as const;
