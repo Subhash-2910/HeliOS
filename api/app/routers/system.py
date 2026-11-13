@@ -7,7 +7,9 @@ from app import approvals, audit, db_target
 from app.config import settings
 from app.errors import ApiError
 from app.eye import policy as eye_policy
-from app.schemas import CreateKeyRequest, CreateKeyResponse, HealthCounts, HealthResponse
+from app.schemas import (
+    CreateKeyRequest, CreateKeyResponse, HealthCounts, HealthResponse, PolicyResponse, UpdatePolicyRequest,
+)
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -29,6 +31,17 @@ async def register_key(request: Request, body: CreateKeyRequest) -> CreateKeyRes
 
 
 @router.get("/policy")
-async def get_policy(request: Request) -> dict:
+async def get_policy(request: Request) -> PolicyResponse:
     """The organisation policy the Eye scores with (weights, thresholds, sensitivities, dedupe keys)."""
-    return eye_policy.load(request.app.state.db).as_dict()
+    return PolicyResponse.model_validate(eye_policy.load(request.app.state.db).as_dict())
+
+
+@router.put("/policy")
+async def put_policy(request: Request, body: UpdatePolicyRequest) -> PolicyResponse:
+    """Edit the risk weights and table sensitivities. The Eye reads the policy table on every
+    review, so the next review uses the new values. A user action: session taint does not apply."""
+    conn = request.app.state.db
+    policy, changed = eye_policy.update(conn, body)
+    if changed:
+        audit.append(conn, "user", "policy.updated", None, {"changed": changed})
+    return PolicyResponse.model_validate(policy.as_dict())
