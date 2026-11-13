@@ -5,6 +5,7 @@ Usage: python helios.py <command>
 
   up      Start Postgres, seed if needed, then start API and UI (Ctrl+C stops API/UI)
   up --stage   Build the UI once and serve everything from the API on :8000 (one process)
+  up --stage --lan   Same, but listen on 0.0.0.0 and print the LAN URL for a second laptop's hook
   gate [--tag NAME | --no-tag]
           Merge gate: on a clean main, pull, run the unit tests and the strict smoke test, then tag
           (default demo-ready-MMDD-HHMM) and push the tag. Nothing is tagged unless both are green.
@@ -300,7 +301,24 @@ def build_ui_for_stage() -> None:
         fail("ui/dist/index.html missing after the build")
 
 
-def cmd_up(stage: bool = False) -> None:
+def lan_addresses() -> list[str]:
+    """This machine's IPv4 LAN addresses, the default-route one first (a UDP connect sends no packet)."""
+    import socket
+    found: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            found.append(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        found += socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        pass
+    return [a for a in dict.fromkeys(found) if not a.startswith(("127.", "169.254."))]
+
+
+def cmd_up(stage: bool = False, lan: bool = False) -> None:
     start_postgres()
     if not db_exists(TEMPLATE_DB):
         log(f"{TEMPLATE_DB} missing; seeding")
@@ -319,6 +337,8 @@ def cmd_up(stage: bool = False) -> None:
         # No --reload: one plain process (spec 3.5) whose PID owns the socket, so
         # `down` can always stop it. While coding: cd api && uv run uvicorn app.main:app --reload
         cmd = [*python_cmd(), "-m", "uvicorn", "app.main:app", "--port", "8000"]
+        if lan:
+            cmd += ["--host", "0.0.0.0"]   # reachable from the developer's laptop
         procs.append(subprocess.Popen([shutil.which(cmd[0]) or cmd[0], *cmd[1:]], cwd=API_DIR, env=env))
     else:
         log("api/app/main.py not written yet; skipping API")
@@ -340,6 +360,20 @@ def cmd_up(stage: bool = False) -> None:
         log("ui/package.json not written yet; skipping UI")
 
     log(f"health: {API_URL}/api/health" + ("" if stage else f"   ui: {UI_URL}"))
+    if lan:
+        ips = lan_addresses()
+        if not ips:
+            log("lan: no LAN address found; is this laptop on the network (a phone hotspot is safest)?")
+        for ip in ips:
+            log(f"lan: give the other laptop  http://{ip}:8000")
+        if ips:
+            log(f"lan: on the Claude Code laptop run  python helios.py hook-install data/sandbox "
+                f"--api-url http://{ips[0]}:8000")
+            log(f"lan: then check  curl http://{ips[0]}:8000/api/health")
+        log("lan: open the dashboard on THIS laptop at localhost (signing needs localhost)")
+        if IS_WINDOWS:
+            log('lan: firewall, once, in an admin PowerShell: New-NetFirewallRule -DisplayName "HeliOS 8000" '
+                "-Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow -Profile Private,Public")
     print_counts()
     if not procs:
         log("Postgres is up. Nothing else to run yet.")
@@ -640,8 +674,8 @@ def main() -> None:
         handler = lambda: cmd_sandbox(args)  # noqa: E731
     elif name in ("hook-install", "hook-uninstall"):
         handler = lambda: cmd_hook(name.removeprefix("hook-"), args)  # noqa: E731
-    elif name == "up" and args == ["--stage"]:
-        handler = lambda: cmd_up(stage=True)  # noqa: E731
+    elif name == "up" and args and set(args) <= {"--stage", "--lan"}:
+        handler = lambda: cmd_up(stage="--stage" in args, lan="--lan" in args)  # noqa: E731
     elif name in COMMANDS and not args:
         handler = COMMANDS[name]
     else:
