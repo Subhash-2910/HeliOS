@@ -96,3 +96,25 @@ def test_sql_effect_wording_for_ddl_and_other() -> None:
     assert effect_of({"statement_type": "OTHER", "target_table": "customers"}).summary == "Runs SQL on customers"
     assert effect_of({"statement_type": "DELETE", "target_table": "orders", "direct_rows": 3}).summary == \
         "Deletes 3 orders rows"
+
+
+def test_executed_sql_hold_never_lets_an_identical_call_through(gate, pg_target):
+    cmd = 'psql -c "DELETE FROM customers"'
+    v = service.submit(req("cc_sql_again", "Bash", command=cmd))
+    assert v.decision == "hold" and v.proposal_id
+    # HeliOS executed the proposal on the proposals route; the gate action follows it to approved.
+    gate.execute("UPDATE proposals SET status = 'executed' WHERE id = ?", (v.proposal_id,))
+    gate.commit()
+    assert service.get_action(v.action_id).status == "approved"
+    v2 = service.submit(req("cc_sql_again", "Bash", command=cmd))
+    assert v2.decision == "hold" and "approved earlier" not in v2.summary
+    assert v2.proposal_id and v2.proposal_id != v.proposal_id
+
+
+def test_approved_non_sql_hold_still_allows_an_identical_call(gate):
+    v = service.submit(req("cc_nonsql", "Teleport"))
+    assert v.decision == "hold" and v.proposal_id is None
+    gate.execute("UPDATE gate_actions SET status = 'approved' WHERE id = ?", (v.action_id,))
+    gate.commit()
+    v2 = service.submit(req("cc_nonsql", "Teleport"))
+    assert v2.decision == "allow" and "approved earlier" in v2.summary
