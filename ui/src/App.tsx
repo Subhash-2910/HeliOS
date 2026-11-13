@@ -31,9 +31,11 @@ export function App() {
     <MotionConfig reducedMotion={REDUCED_TO_MOTION_CONFIG[reducedMotion]}>
       <BrowserRouter>
         <Routes>
+          {/* Outside the shell: a <Navigate> held in the screen transition's exit
+              would fire again on every later location change and bounce back here. */}
+          <Route index element={<Navigate to="/agent" replace />} />
           {/* Paths match components/shell/nav.ts. */}
           <Route element={<DesktopShell />}>
-            <Route index element={<Navigate to="/agent" replace />} />
             <Route path="desktop" element={<Desktop />} />
             <Route path="knowledge" element={<Knowledge />} />
             <Route path="agent" element={<Agent />} />
