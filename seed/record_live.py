@@ -71,9 +71,9 @@ def to_replay(steps: list[dict[str, Any]], calls: list[dict[str, Any]], prompt: 
             "turns": turns}
 
 
-def to_first_run(calls: list[dict[str, Any]]) -> dict[str, Any]:
-    """The run's model usage in the shape of contracts WorkflowFirstRun."""
-    return {"llm_calls": len(calls),
+def to_first_run(calls: list[dict[str, Any]], intent_key: str = "monthly_invoice_report") -> dict[str, Any]:
+    """The run's model usage in the shape of contracts WorkflowFirstRun, tagged with the workflow it belongs to."""
+    return {"intent_key": intent_key, "llm_calls": len(calls),
             "cost_inr": round(sum(c["cost_inr"] for c in calls), 2),
             "duration_ms": sum(c["duration_ms"] for c in calls),
             "model": calls[0]["model"] if calls else "unknown",
@@ -87,6 +87,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--replay-out", type=Path, help="write the session as a recorded replay")
     ap.add_argument("--timeout", type=float, default=600)
     args = ap.parse_args(argv)
+    if args.replay_out and args.replay_out.name == "monthly_report_first_run.json":
+        ap.error("monthly_report_first_run.json holds first-run metrics: use --first-run-out for it")
     _load_dotenv()
     missing = [v for v in ("HELIOS_LLM_MODEL", "HELIOS_LLM_API_KEY") if not os.environ.get(v)]
     if missing:
@@ -128,6 +130,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if not calls:
         print("no model calls were recorded; nothing written", file=sys.stderr)
+        return 1
+    if not detail["proposals"]:
+        print("the agent proposed nothing (is Postgres up?); nothing written", file=sys.stderr)
         return 1
     if args.first_run_out:
         args.first_run_out.write_text(json.dumps(first_run, indent=2) + "\n", encoding="utf-8")
