@@ -1,4 +1,4 @@
-"""Executor and undo (spec 5.6, P0-6 to P0-8). Needs the seeded target; skips otherwise.
+"""Executor and undo (spec 5.6). Needs the seeded target; skips otherwise.
 
 Every test commits real writes, so each runs on a database freshly restored from the
 helios_seed template (fixture `fresh_target`) and the template is restored again afterwards.
@@ -58,7 +58,7 @@ def safer_proposal(conn: sqlite3.Connection) -> dict[str, Any]:
 
 def test_delete_duplicates_then_undo_restores_an_identical_table(fresh_target: None, seeded_app: sqlite3.Connection,
                                                                  expected: dict[str, Any]) -> None:
-    """T6 "Done when": approve the duplicate delete, undo, and the customers table digest equals
+    """Approve the duplicate delete, undo, and the customers table digest equals
     the seed digest."""
     seed = digests()
     dupes = expected["duplicate_ids"]
@@ -82,7 +82,7 @@ def test_delete_duplicates_then_undo_restores_an_identical_table(fresh_target: N
 
 def test_stale_approval_names_the_changed_row_and_executes_nothing(fresh_target: None, seeded_app: sqlite3.Connection,
                                                                    expected: dict[str, Any]) -> None:
-    """T6 "Done when": after the out-of-band edit the same approval is rejected, naming the row."""
+    """After the out-of-band edit the same approval is rejected, naming the row."""
     bundle = safer_proposal(seeded_app)
     proposal_id = bundle["proposal"]["id"]
     approval_id = _approval(seeded_app, {"proposal_id": proposal_id, "pending": bundle["pending"]})

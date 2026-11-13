@@ -1,4 +1,4 @@
-"""Dry run in a rolled-back transaction (spec 5.4, P0-4). Needs the seeded target; skips otherwise.
+"""Dry run in a rolled-back transaction (spec 5.4). Needs the seeded target; skips otherwise.
 
 Expected numbers are read from the live database, never typed in.
 """

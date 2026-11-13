@@ -2,7 +2,7 @@
 
 Field names are identical to the TypeScript interfaces. Spec: HELIOS_MASTER.md
 Section 4. Items marked ``DRAFT:`` were not spelled out in the spec and need
-review at the Nov 12 contracts freeze.
+review at the contracts freeze.
 
 Times are ISO 8601 UTC strings. IDs are prefixed ULIDs (prop_, exec_, doc_, sess_).
 """
@@ -288,7 +288,7 @@ class LlmCallSummary(BaseModel):
     output_tokens: int
     cost_inr: float
     duration_ms: int
-    # DRAFT (P1-1 outbound inspector): optional, added Nov 10 for the freeze to confirm.
+    # Optional: lets the freeze confirm the session.
     session_id: str | None = None
     payload_redacted: JsonValue = None  # exact payload sent to the model, after redaction
     tokens_used: list[str] = []  # vault tokens present in the payload
