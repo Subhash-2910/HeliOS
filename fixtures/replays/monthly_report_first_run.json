@@ -1,0 +1,8 @@
+{
+  "llm_calls": 3,
+  "cost_inr": 0.0,
+  "duration_ms": 32969,
+  "model": "claude-sonnet-4-6",
+  "intent_key": "monthly_invoice_report",
+  "recorded_at": "2026-11-13T08:25:10Z"
+}
