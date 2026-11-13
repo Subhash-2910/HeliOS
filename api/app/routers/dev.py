@@ -12,6 +12,7 @@ from app import audit
 from app.config import REPO_ROOT
 from app.db_app import init_db
 from app.errors import ApiError
+from app.gate import service as gate_service
 from app.schemas import DevChaosRequest, DevChaosResponse
 from app.stub_data import stub
 from app.ws import hub
@@ -63,6 +64,9 @@ async def reload(request: Request) -> dict:
     old = request.app.state.db
     request.app.state.db = init_db()
     audit.ensure_genesis(request.app.state.db)
+    # The gate engine holds its own reference: move it to the new store before the old one closes,
+    # or every /api/gate route fails with "Cannot operate on a closed database".
+    gate_service.bind(request.app.state.db)
     old.close()
     return {"ok": True}
 

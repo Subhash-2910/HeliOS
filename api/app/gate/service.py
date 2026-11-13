@@ -47,8 +47,11 @@ _lock = threading.RLock()
 # ---------------------------------------------------------------- plumbing
 
 def bind(conn: sqlite3.Connection) -> None:
+    """Point the engine at the app store. Waits for any gate call in progress, so the caller may close
+    the previous connection once this returns (POST /api/dev/reload does)."""
     global _conn
-    _conn = conn
+    with _lock:
+        _conn = conn
 
 
 def conn() -> sqlite3.Connection:
