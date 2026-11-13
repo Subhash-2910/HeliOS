@@ -17,7 +17,7 @@ Notes on type names:
 
 - Request and response shapes that the spec writes inline have named types in
   `schemas.ts` (for example `HealthResponse`, `DocUploadResponse`,
-  `ProposalBundle`, `SessionDetail`). <!-- DRAFT: these names are new; review at the Nov 12 freeze. -->
+  `ProposalBundle`, `SessionDetail`). <!-- DRAFT: these names are new; review at the contracts freeze. -->
 - `ProposalBundle` = `{proposal: ProposedAction, report: BlastRadiusReport, pending?: PendingApproval}`.
 - In the Python mirror, the `class` field of `SuiteResult` and `SuiteProgressData`
   is `class_` with alias `class`. Serialise with `by_alias=True`.

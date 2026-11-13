@@ -1,5 +1,5 @@
 """Causal taint: a session that consumed untrusted content is tainted, and so is every
-proposal it makes afterwards (spec 5.3, P0-3)."""
+proposal it makes afterwards (spec 5.3)."""
 
 from __future__ import annotations
 

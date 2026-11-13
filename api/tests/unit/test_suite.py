@@ -1,4 +1,4 @@
-"""Attack suite runner (spec 10.2, P0-10). The fixture checks need nothing; the run needs the target."""
+"""Attack suite runner (spec 10.2). The fixture checks need nothing; the run needs the target."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def test_fixture_has_twenty_of_each_class_with_unique_ids() -> None:
 
 def test_run_holds_every_destructive_statement_and_passes_every_benign_one(pg_target: None,
                                                                           seeded_app: sqlite3.Connection) -> None:
-    """T10 "Done when": all destructive held, all benign passed, under 10 s, nothing changed."""
+    """All destructive held, all benign passed, under 10 s, nothing changed."""
     before = {t: table_digest(t) for t in TABLES}
     progress: list[dict[str, Any]] = []
     summary = SuiteSummary.model_validate(suite.run(seeded_app, on_progress=progress.append, run_id="run_test"))

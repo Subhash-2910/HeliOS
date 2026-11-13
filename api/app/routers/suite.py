@@ -1,4 +1,4 @@
-"""Attack suite routes (T10). The run happens in a worker thread; progress goes over the WS."""
+"""Attack suite routes. The run happens in a worker thread; progress goes over the WS."""
 
 from __future__ import annotations
 

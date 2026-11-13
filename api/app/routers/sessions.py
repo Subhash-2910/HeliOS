@@ -1,4 +1,4 @@
-"""Agent sessions (T3). The agent's proposals go to the Eye of Helios through
+"""Agent sessions. The agent's proposals go to the Eye of Helios through
 `proposals.submit_action`; nothing in the agent package can execute."""
 
 from __future__ import annotations

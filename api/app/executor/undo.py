@@ -1,4 +1,4 @@
-"""Undo an execution from its recorded before-images (spec 5.6, P0-8).
+"""Undo an execution from its recorded before-images (spec 5.6).
 
     for each undo record, parents before children:
       delete -> INSERT the before-image with its original primary key; conflict if the key exists
@@ -142,7 +142,7 @@ def undo(conn: sqlite3.Connection, execution_id: str) -> dict[str, Any]:
 
 
 def undo_session(conn: sqlite3.Connection, session_id: str) -> dict[str, Any]:
-    """P1-4: undo everything the agent did in a session, newest first, all or nothing."""
+    """Undo everything the agent did in a session, newest first, all or nothing."""
     executions = conn.execute(
         "SELECT e.* FROM executions e JOIN proposals p ON p.id = e.proposal_id"
         " WHERE p.session_id = ? AND e.status = 'committed' ORDER BY e.created_at DESC, e.rowid DESC",
