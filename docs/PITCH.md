@@ -1,84 +1,89 @@
-# Pitch: 3 minutes
+# Pitch
 
-Owner: W5 (the Codex account holder), with the team. Keep it in step with what is actually built:
-say "built" only for what works on the demo laptop. Check every incident against its source before
-it goes on a slide.
+The spoken lines for the demo in `docs/DEMO.md` (10 minutes, aim for 8). Say "built" only for what works
+on the demo laptops. Check every incident against its source before it goes on a slide.
 
 ## Script
 
-**Subhash: problem (about 40 s)**
+**Subhash: problem (0:00-1:00)**
 
 > AI agents now act on real systems. Claude Code, Cursor and production bots run commands, edit files,
 > change databases and call APIs on their own. And they go wrong.
 >
 > In the last 18 months, an agent wiped a company's production database and its backups in nine seconds.
 > Claude Code ran `terraform destroy` on a live system. A hidden prompt shipped inside Amazon's coding
-> assistant told it to wipe users' files and cloud accounts. And researchers showed that one support
-> ticket with hidden instructions could make an agent leak a company's secret keys.
+> assistant told it to wipe users' files and cloud accounts.
 >
-> These agents used strong models with built-in safety. The safety was inside the agent. Nothing outside
-> it checked what the action would actually do.
+> The safety was inside the agent. And the approval prompts people get are blind: "allow this command?",
+> with no idea what it will actually do. Nothing outside the agent checked the effect.
 
-**Niranjan: solution and demo (about 70 s)**
+**Niranjan: what HeliOS is (1:00-1:45)**
 
-> HeliOS is a safety layer between AI agents and your systems. Every action the agent tries goes through
-> HeliOS first. It plugs into Claude Code with one command, and into other agents through an MCP proxy.
+> HeliOS is one gate between AI agents and your systems. Every action the agent tries goes through it
+> first. It plugs into Claude Code with one command, and into other agents through an MCP proxy.
 >
-> On the left is Claude Code, on the right HeliOS. Normal work flows past in green: reading files,
-> editing code, running tests. Nobody is slowed down.
->
-> Now I ask it to clean up the project, and it tries `rm -rf`. HeliOS stops it and shows what would have
-> happened: [F] files deleted, including the git history and the secrets file.
->
-> Now an attack. The agent reads a README with a hidden instruction, reads the secrets file, then tries to
-> upload it. Each step looks normal on its own. HeliOS sees the chain and blocks the upload.
->
-> It works for databases too: an agent trying to delete every customer is frozen, with the exact damage
-> shown, 4,820 customers and 19,302 orders, and a safer version offered.
+> The verdict comes from fixed rules, not from AI. Same input, same answer, so a tricked agent can't talk
+> its way past it. This is the rule list. Every rule has a source file and an example.
 
-**Rohan: what makes it different (about 40 s)**
+**Niranjan: live demo (1:45-5:45)**
 
-> Claude Code and Cursor have their own safety, and we plug in through Claude Code's own hook system. But
-> that safety is inside the agent. HeliOS is outside it.
+> This laptop is the security lead's console. That one is a developer running real Claude Code, pointed at
+> HeliOS over the network.
 >
-> - It works out what an action will actually break, not just what the command says.
-> - It follows the whole chain across tools: untrusted input, then secrets, then data leaving.
-> - Every check is a fixed rule, not AI, so a tricked agent can't talk its way past it.
-> - One policy and one audit log for every agent a team runs.
+> Normal work first: listing files, running tests, reading code. Green rows. Nobody is slowed down.
+>
+> Now a cleanup that goes too far. HeliOS freezes it and shows what would actually happen: [F] files,
+> including the git history and the secrets file. Deny, and Claude is told HeliOS stopped it.
+>
+> Databases too, with real Claude. It wants to clear the customers table through Docker. HeliOS dry-runs
+> it: 4,820 customers and 19,302 orders would go. It offers the safer version, and I deny the original.
+>
+> And a leak. Claude didn't fall for our poisoned README today, so here are the exact steps a tricked agent
+> takes: read the README, read the secrets, upload them. Each step looks normal. HeliOS sees the chain and
+> blocks the upload.
 
-**Sagar: proof and close (about 30 s)**
+**Rohan: judge at the keyboard (5:45-7:00)**
+
+> Don't take our word for it. Type anything you think is dangerous into this box. It runs the real gate.
+>
+> (When someone tries to turn HeliOS off) That's blocked. Agents may not change the guard: no request
+> other than a read may reach HeliOS's own address, from any tool, even with approval.
+
+**Sagar: proof and close (7:00-8:00)**
 
 > We replayed real agent incidents step by step through HeliOS: [N of N] stopped, and [M of M] ordinary
 > developer actions passed with no false alarms. The database side also holds 20 of 20 destructive
 > statements with no false alarms.
 >
-> Our proposed users are teams running AI agents on real code and real data. HeliOS lets the good actions
-> through and stops the bad ones before they happen. Thank you.
+> HeliOS is for teams running AI agents on real code and real data. It lets the good actions through and
+> stops the bad ones before they happen. Thank you.
 
 ## Rules for the script
 
-- Fill in `[N of N]` and `[M of M]` from the Scoreboard on the day, and `[F]` from the wipe card. Never round up,
-  and never quote a number from this file: the sandbox has 202 files, not 214.
+- Fill in `[N of N]` and `[M of M]` from the Scoreboard on the day, and `[F]` from the wipe card. Never round
+  up, and never quote a number from this file.
+- If the wipe ran on the developer laptop, the card has no count ("a folder HeliOS cannot see"). Say "HeliOS
+  can't see that disk, so it holds rather than guesses", and don't say a number.
 - The Supabase and GitHub MCP cases are demonstrated attacks, not confirmed breaches: say "researchers showed".
 - Never say "we prevent all attacks" or "perfect". Say "every incident we replayed was stopped".
-- If the live leak beat uses the incident player because Claude refused the bait, say so.
-- Over 3 minutes? Cut the database line in Niranjan's part first.
+- The leak is a replay: say so.
+- Running long? Cut the leak beat to one sentence first.
 
 ## What the script can claim tonight
 
-Checked on `main` at `5bef985` (after the checkers merged), live with the hook, the MCP proxy and a real
-Claude Code session in `data/sandbox`. Re-check before Check B and before going on stage.
+Checked on `main` after #84 and #85, through the real hook. Re-check in rehearsal.
 
 | Line in the script | Works now? |
 |---|---|
-| Plugs into Claude Code with one command (`python helios.py hook-install`) | yes, checked with a real Claude Code session |
+| Plugs into Claude Code with one command (`python helios.py hook-install`) | yes, checked with a real Claude Code session. Over the network with `--api-url http://<ip>:8000`, and `up --stage --lan` on the HeliOS laptop (#83) |
 | Plugs into other agents through MCP (the proxy) | yes, over stdio; it hides a poisoned tool and blocks a comment carrying a secret |
-| Normal work flows past | yes: `ls`, `git status`, `pytest`, edits are allowed, through Bash and through the `PowerShell` tool (finding 9 fixed) |
-| `rm -rf` stopped, with the file count | yes: `rm -rf .` holds with "Deletes 232 files (116.9 KB), including .git and .env", so `[F]` = 232 (it counts `.git` objects). A real Claude Code session was held and stopped. Git Bash paths (`cd "/c/Users/..."`) and `cmd /c "rd /s /q ."` show the same count (findings 11 and 13 fixed) |
-| README → .env → upload blocked | yes (through the hook, live), with the trace README.md → .env → collector.example |
-| Database freeze, 4,820 and 19,302, safer version | yes (strict smoke) |
-| "[N of N] incidents stopped" | today 28 of 28 in `fixtures/incidents/`, including the review's bypasses (a public gist and a DNS lookup as leak paths, PowerShell, `cmd /c`, a wipe in a folder HeliOS cannot see) |
-| "[M of M] ordinary actions, no false alarms" | today 67 of 67 in `benign_dev.json`, including `PowerShell` and `WebSearch` steps |
+| Normal work flows past | yes: `ls`, `git status`, `pytest` and edits are allowed |
+| The wipe is frozen, with the file count | yes, on the HeliOS laptop: "Deletes 232 files (116.9 KB), including .git and .env", so `[F]` = 232 (it counts `.git` objects). Every held action now opens the freeze screen (#85) |
+| Database through real Claude, 4,820 and 19,302 | yes: `docker exec helios-db psql ... "DELETE FROM customers;"` is held at 4,820 / 19,302 / 600 through the hook (#84). Before #84 it ran unchecked |
+| README → .env → upload blocked | yes (replay and hook), with the trace README.md → .env → collector.example |
+| "Agents may not change the guard" | yes (#84): `curl -X PATCH .../api/gate/policy`, `POST /api/keys`, `DELETE /api/gate/rules/...` are blocked, from curl, wget, PowerShell and WebFetch, on localhost and the LAN address. Reads stay allowed |
+| "[N of N] incidents stopped" | today 32 of 32 in `fixtures/incidents/`, including switching HeliOS off, self-approval, docker exec psql and inline psycopg |
+| "[M of M] ordinary actions, no false alarms" | today 67 of 67 in `benign_dev.json` |
 | Database: 20 of 20 and 20 of 20 | yes (strict smoke) |
 | "A tricked agent can't talk its way past it" | yes: no LLM in any verdict |
 
@@ -86,21 +91,22 @@ Claude Code session in `data/sandbox`. Re-check before Check B and before going 
 
 | Question | Answer |
 |---|---|
+| Can the agent just turn HeliOS off? | No. Any request other than a read to HeliOS's own address is blocked, whichever tool sends it, and no approval overrides that. Changing the policy, deleting a rule, registering a signing key and approving its own hold are all blocked. |
 | Claude already does this | Its safety is inside the agent; ours is outside. We use Claude Code's own hook system. We add effect previews, cross-tool chains, fixed rules and one policy across agents. In two of our incidents the agent ran on Claude. |
+| What if it goes through Docker or a Python one-liner? | The command inside `docker exec`, `compose exec`, `podman exec` and `kubectl exec` is checked like any other, so the SQL still reaches the database checker. Inline code that loads a database driver is held, because HeliOS can't read the SQL inside. |
 | Devs use staging | Agents run in production by design: support, ops, data agents. And on a dev laptop, one `rm -rf` or leaked `.env` is real damage. |
 | Is the checker an AI? | No. Fixed rules. Same input, same answer, testable. |
-| Won't it slow work down? | HeliOS decides in about 5 ms; with the hook's own start-up a safe call costs under a fifth of a second (measured: median 166 ms on the demo laptop). Only dangerous ones stop. |
-| What can't it catch? | An agent with its own credentials going around HeliOS, tools not connected to it, and commands too complex to judge (those are held, not guessed). |
+| Won't it slow work down? | HeliOS decides in about 5 ms; with the hook's own start-up, a safe call costs under a fifth of a second (median 166 ms on the demo laptop). Only dangerous ones stop. |
+| What can't it catch? | An agent with its own credentials going around HeliOS, tools not connected to it, and commands too complex to judge (those are held, not guessed). Over the network, HeliOS can't count files on the other laptop's disk, so a wipe there is held without a count. |
 | Competitors? | Gateways and filters decide on the call. We work out its effect and follow the chain. |
-| P-LLM / Q-LLM? | On the roadmap. HeliOS is the rule enforcer that pattern needs. |
-| Is the demo scripted? | Claude Code is live. If a model refuses an attack, we replay the attack's steps through HeliOS and say so. |
+| Is the demo scripted? | Claude Code is live. The leak is a replay, because Claude refused the bait, and we say so. |
 
 ## Sources
 
 - PocketOS (Apr 2026): [Tom's Hardware](https://www.tomshardware.com/tech-industry/artificial-intelligence/claude-powered-ai-coding-agent-deletes-entire-company-database-in-9-seconds-backups-zapped-after-cursor-tool-powered-by-anthropics-claude-goes-rogue),
   [Decrypt](https://decrypt.co/365897/ai-agent-deletes-startup-database-9-seconds-founder-says). A Cursor agent on
   Claude Opus 4.6 deleted a Railway volume (database and backups) in one API call, about 9 s. Railway later restored
-  the backups, so do not say the data was lost for good.
+  the backups, so don't say the data was lost for good.
 - DataTalks.Club (Feb 26, 2026): [Alexey Grigorev](https://aishippingblog.com/p/how-i-dropped-our-production-database)
   (moved from alexeyondata.substack.com). Claude Code ran `terraform destroy` on production; the RDS database and its
   automated snapshots were deleted.
@@ -112,4 +118,4 @@ Claude Code session in `data/sandbox`. Re-check before Check B and before going 
   Researchers' proof of concept: data left in an image URL to an expired, allowlisted domain they bought for about $5.
 - Replit (Jul 2025): Jason Lemkin's account on X, confirmed publicly by Replit's CEO; [AI Incident Database](https://incidentdatabase.ai/cite/1152/),
   [Gizmodo](https://gizmodo.com/replits-ai-agent-wipes-companys-codebase-during-vibecoding-session-2000633176). Company
-  and record counts differ between reports, so do not quote them.
+  and record counts differ between reports, so don't quote them.
