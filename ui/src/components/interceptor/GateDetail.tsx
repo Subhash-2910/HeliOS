@@ -264,6 +264,7 @@ function LeakCard({ action }: { action: GateAction }) {
         </div>
       </div>
       {flow && flow.steps.length > 0 ? <FlowSteps steps={flow.steps} /> : null}
+      <p className="m-0 text-base text-text">{action.verdict.summary}</p>
       {effect ? <Counts counts={effect.counts} /> : null}
       {effect ? <ItemList effect={effect} label="What would have left (masked)" /> : null}
     </>
@@ -395,15 +396,10 @@ export function GateDetail({ action }: { action: GateAction }) {
             {request.agent.name} · {formatTime(action.created_at)}
           </span>
         </div>
-        {/* The leak card carries its own headline; the summary sits under it. */}
-        <p
-          className={cn(
-            "m-0 text-text",
-            verdict.category === "leak" ? "text-base" : "font-display text-xl font-medium leading-snug",
-          )}
-        >
-          {verdict.summary}
-        </p>
+        {/* The leak card carries its own headline; its summary sits under that. */}
+        {verdict.category === "leak" ? null : (
+          <p className="m-0 font-display text-xl font-medium leading-snug text-text">{verdict.summary}</p>
+        )}
         {refusal ? <ErrorState code={refusal.code} message={refusal.message} /> : null}
         <CategoryBody action={action} />
         <Flags flags={verdict.flags} />
