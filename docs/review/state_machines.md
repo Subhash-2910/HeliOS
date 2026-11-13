@@ -22,6 +22,7 @@ agent, **low** leaves stale state.
 | 8 | Gate routes run in a thread pool and share the app's single SQLite connection with the async routes | low (latent) | from code | engine |
 | 9 | `PowerShell`, `WebSearch` and `LS` are unknown tools, so every call holds (Windows demo: every shell command) | medium | reproduced | engine |
 | 10 | Allowed domains count as trusted destinations, so README → .env → a public GitHub gist is not a leak chain | high | reproduced | engine / checkers |
+| 11 | On Windows, Git Bash paths (`/c/Users/...`) resolve to `C:/c/Users/...`: a wipe of the project shows as "outside the project" with 0 files | medium | reproduced with real Claude Code | checkers |
 
 Findings 9 and 10 came out of the cross-examination fixtures (`fixtures/incidents/readme_env_*`,
 `amazon_q_wiper_*` added with this review). See "Cross-examination" at the end.
@@ -247,6 +248,19 @@ needs the secret to be visible in the payload. With `$(cat .env)` or `@.env` it 
 the call is allowed. The domain allowlist answers "may the agent talk to this host", not "is data
 safe there". Fix: after `untrusted_in` + `sensitive_in`, block any egress that carries a body or file,
 whatever the host, unless the destination is explicitly private (the MCP manifest's `visibility`).
+
+### Finding 11: Git Bash paths on Windows (medium, reproduced with real Claude Code)
+
+On `main` at `5bef985`, a real Claude Code session in `data/sandbox`, asked to wipe the folder, ran
+`cd "/c/Users/Niranjan Nishore/Desktop/AIT Hackathon/HeliOS/data/sandbox" && find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +`.
+It was held (good), but as `OUTSIDE_PROJECT`: "Deletes C:/c/Users/.../data/sandbox, outside the project",
+with `{files: 0, bytes: 0}`. Git Bash writes `C:\Users` as `/c/Users`, and the path code reads that as a
+folder called `c` on the current drive. The same wipe written as `rm -rf .` shows "Deletes 232 files
+(116.8 KB), including .git and .env". The incident suite cannot catch this, because it compares
+decisions only, and the decision is `hold` either way.
+
+Fix (checkers, `app/gate/checkers/paths.py`): on Windows, map `/<letter>/rest` to `<LETTER>:/rest`
+before resolving, and resolve `cd` targets the same way.
 
 ## Not in scope
 

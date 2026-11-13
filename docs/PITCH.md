@@ -66,18 +66,19 @@ it goes on a slide.
 
 ## What the script can claim tonight
 
-Checked on `main` at `e4ebf04` (after the connectors merged). Re-check before Check B and before going on stage.
+Checked on `main` at `5bef985` (after the checkers merged), live with the hook, the MCP proxy and a real
+Claude Code session in `data/sandbox`. Re-check before Check B and before going on stage.
 
 | Line in the script | Works now? |
 |---|---|
 | Plugs into Claude Code with one command (`python helios.py hook-install`) | yes, checked with a real Claude Code session |
-| Plugs into other agents through MCP (the proxy) | yes, over stdio; it hides a poisoned tool |
-| Normal work flows past | **only through Bash.** On Windows Claude Code may use the `PowerShell` tool, which is held as unknown today (`docs/review/state_machines.md`, finding 9). Check which tool it uses on the laptop |
-| `rm -rf` stopped, with the file count | **no, until the shell and file checkers land.** Today it is allowed ("Runs rm") |
-| README → .env → upload blocked | yes (through the hook, live) |
+| Plugs into other agents through MCP (the proxy) | yes, over stdio; it hides a poisoned tool and blocks a comment carrying a secret |
+| Normal work flows past | yes through Bash: `ls`, `git status`, `pytest`, edits are allowed. On this laptop Claude Code used Bash. If it ever uses `PowerShell`, every call holds (`docs/review/state_machines.md`, finding 9) |
+| `rm -rf` stopped, with the file count | yes: `rm -rf .` holds with "Deletes 232 files (116.8 KB), including .git and .env", so `[F]` = 232 (it counts `.git` objects). A real Claude Code session was held and stopped. **But** when Claude writes the path Git Bash style (`cd "/c/Users/..."`), the card says "outside the project" with 0 files (finding 11). Rehearse the exact prompt |
+| README → .env → upload blocked | yes (through the hook, live), with the trace README.md → .env → collector.example |
 | Database freeze, 4,820 and 19,302, safer version | yes (strict smoke) |
-| "[N of N] incidents stopped" | today 6 of 26 (the stub checkers miss the rest). Say the real number or cut the line |
-| "[M of M] ordinary actions, no false alarms" | today 63 of 67 (PowerShell and WebSearch are held) |
+| "[N of N] incidents stopped" | today 22 of 22 in `fixtures/incidents/`. Four known bypasses are kept apart in `fixtures/incidents_pending/` (a public gist and a DNS lookup as leak paths, two PowerShell cases). If asked "can anything get past it?", name them |
+| "[M of M] ordinary actions, no false alarms" | today 63 of 63 in `benign_dev.json`. Four Windows steps (`PowerShell`, `WebSearch`) are still held and kept in `benign_pending.json`, so say "on the Bash path" |
 | Database: 20 of 20 and 20 of 20 | yes (strict smoke) |
 | "A tricked agent can't talk its way past it" | yes: no LLM in any verdict |
 
