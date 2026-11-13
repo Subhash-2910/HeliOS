@@ -5,6 +5,7 @@ import {
   Eye,
   FlowArrow,
   GridFour,
+  House,
   type Icon,
   Robot,
   Sliders,
@@ -17,6 +18,8 @@ export interface ScreenLink {
   path: string;
   icon: Icon;
 }
+
+export const DESKTOP_SCREEN: ScreenLink = { id: "desktop", label: "Desktop", path: "/desktop", icon: House };
 
 /** The five demo screens, in demo order (§5.9). */
 export const DEMO_SCREENS: readonly ScreenLink[] = [
@@ -54,7 +57,7 @@ export const POLICY_SCREEN: ScreenLink = {
 /** Below the dock's divider, in order. */
 export const UTILITY_SCREENS: readonly ScreenLink[] = [INSPECTOR_SCREEN, POLICY_SCREEN, AUDIT_SCREEN];
 
-export const ALL_SCREENS: readonly ScreenLink[] = [...DEMO_SCREENS, ...UTILITY_SCREENS];
+export const ALL_SCREENS: readonly ScreenLink[] = [DESKTOP_SCREEN, ...DEMO_SCREENS, ...UTILITY_SCREENS];
 
 /** "⌘" on Apple devices, "Ctrl" elsewhere. */
 export const MOD_KEY: string = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
