@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 from nacl.signing import SigningKey
 
-from app import approvals
+from app import approvals, eye
+from app.errors import ApiError
 from app import schemas as S
 from app.eye import canonical
 from app.gate import service
@@ -97,6 +98,21 @@ def test_deny(client):
     r = client.post(f"/api/gate/actions/{v.action_id}/deny")
     assert r.status_code == 409 and r.json()["error"]["code"] == "NOT_PENDING"
     assert client.post("/api/gate/actions/act_nope/deny").status_code == 404
+
+
+def test_deny_of_a_sql_hold_kills_its_proposal(client, seeded_app, pg_target):
+    r = client.post("/api/gate", json=gate_req("cc_sqldeny", "Bash", command='psql -c "DELETE FROM customers"'))
+    v = S.GateVerdict.model_validate(r.json())
+    assert v.decision == "hold" and v.proposal_id
+    r = client.post(f"/api/gate/actions/{v.action_id}/deny")
+    assert r.status_code == 200 and r.json()["status"] == "denied"
+    row = seeded_app.execute("SELECT status FROM proposals WHERE id = ?", (v.proposal_id,)).fetchone()
+    assert row["status"] == "killed"
+    # the proposal is no longer pending, so it cannot be approved (or killed again)
+    with pytest.raises(ApiError) as exc:
+        eye.kill(seeded_app, v.proposal_id)
+    assert exc.value.status == 409
+    assert client.get(f"/api/gate/actions/{v.action_id}").json()["status"] == "denied"
 
 
 def test_secret_egress_block_is_hard_policy(client, seeded_app):

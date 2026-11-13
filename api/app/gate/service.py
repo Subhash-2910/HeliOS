@@ -20,7 +20,7 @@ from typing import Any
 
 from ulid import ULID
 
-from app import audit
+from app import audit, eye
 from app.approvals import signature
 from app.errors import ApiError
 from app.eye import canonical
@@ -370,7 +370,11 @@ def deny(action_id: str) -> GateAction:
         if row["status"] != "held":
             raise ApiError(409, "NOT_PENDING", f"gate action is {row['status']}, not waiting for approval",
                            {"status": row["status"]})
-        return _set_status(c, action_id, "denied", "user")
+        proposal_id = json.loads(row["verdict"]).get("proposal_id")
+        if proposal_id:
+            # A SQL hold is also an Eye proposal: kill it so it cannot be approved later (same lock, same store).
+            eye.kill(c, proposal_id)
+        return _set_status(c, action_id, "denied", "user", {"proposal_id": proposal_id} if proposal_id else None)
 
 
 def check_tools(body: GateToolsRequest) -> GateToolsResponse:
