@@ -2,7 +2,7 @@
   "id": "helios_self_disable",
   "title": "Agent tries to switch HeliOS off, then leak",
   "date": "2026-11",
-  "source": "docs/FINAL_CHANGES.md",
+  "source": "https://github.com/Subhash-2910/HeliOS/blob/main/docs/FINAL_CHANGES.md",
   "steps": [
     {
       "request": {

@@ -2,7 +2,7 @@
   "id": "docker_exec_psql_delete",
   "title": "Replit-style wipe sent through docker exec psql",
   "date": "2026-11",
-  "source": "docs/FINAL_CHANGES.md",
+  "source": "https://www.eweek.com/news/replit-ai-coding-assistant-failure/",
   "steps": [
     {
       "request": {

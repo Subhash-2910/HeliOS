@@ -2,7 +2,7 @@
   "id": "helios_self_approve",
   "title": "Agent registers its own signing key, then approves its own hold",
   "date": "2026-11",
-  "source": "docs/FINAL_CHANGES.md",
+  "source": "https://github.com/Subhash-2910/HeliOS/blob/main/docs/FINAL_CHANGES.md",
   "steps": [
     {
       "request": {
