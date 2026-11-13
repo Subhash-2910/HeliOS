@@ -1,7 +1,7 @@
 """Map a tool call to its kind and checker (docs/prompts/W1_engine.md, part 2).
 
-Bash -> shell; Read, Glob, Grep -> file_read; Write, Edit, MultiEdit, NotebookEdit -> file_write;
-WebFetch -> http; mcp__<server>__<tool> (or kind "mcp" from the MCP proxy) -> mcp;
+Bash, PowerShell -> shell; Read, Glob, Grep, LS -> file_read; Write, Edit, MultiEdit, NotebookEdit -> file_write;
+WebFetch, WebSearch -> http; mcp__<server>__<tool> (or kind "mcp" from the MCP proxy) -> mcp;
 kind "sql" -> sql; kind "file_delete" -> file_delete; agent-internal tools (TodoWrite, Task, ...) -> other.
 Anything else: None (the engine holds it as TOO_COMPLEX).
 """
@@ -40,10 +40,10 @@ CHECKERS: dict[str, Checker] = {
 }
 
 _TOOLS: dict[str, ActionKind] = {
-    "Bash": "shell",
-    "Read": "file_read", "Glob": "file_read", "Grep": "file_read",
+    "Bash": "shell", "PowerShell": "shell",
+    "Read": "file_read", "Glob": "file_read", "Grep": "file_read", "LS": "file_read",
     "Write": "file_write", "Edit": "file_write", "MultiEdit": "file_write", "NotebookEdit": "file_write",
-    "WebFetch": "http",
+    "WebFetch": "http", "WebSearch": "http",
 }
 
 

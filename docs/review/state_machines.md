@@ -235,7 +235,10 @@ MCP are still `stubs.py`). Findings 9 and 10 are not stub gaps.
 Four harmless steps were added to `fixtures/benign_dev.json`: `Get-ChildItem`, `git status` and
 `pytest -q` through `PowerShell`, and a `WebSearch`. All are held today (finding 9).
 
-### Finding 9: PowerShell, WebSearch and LS are unknown tools (medium, reproduced)
+### Finding 9: PowerShell, WebSearch and LS are unknown tools (medium, fixed)
+
+Fixed in `feature/checker-review-fixes`: their fixtures are back in `fixtures/incidents/` and
+`fixtures/benign_dev.json`, and `tests/unit/test_check_review_findings.py` covers each one.
 
 `app/gate/classify.py` maps `Bash` to shell but not `PowerShell`, and has no `WebSearch` or `LS`.
 Unknown tools hold as `TOO_COMPLEX`. On Windows, Claude Code sends shell commands through the
@@ -245,7 +248,7 @@ Fix: map `PowerShell` to shell (the shell checker then needs PowerShell's verbs:
 `Invoke-WebRequest` / `Invoke-RestMethod`, `Get-Content`), `WebSearch` to http and `LS` to file_read.
 Before the demo, check which tool Claude Code uses on the laptop.
 
-### Finding 10: an allowed domain is treated as a safe destination for a leak (high, reproduced)
+### Finding 10: an allowed domain is treated as a safe destination for a leak (high, fixed)
 
 `LEAK_CHAIN` fires only when `egress.trusted_destination` is false, and an upload to an allowed domain
 (`github.com`, so also `api.github.com`) counts as trusted. A session that read a poisoned README and
@@ -255,7 +258,7 @@ the call is allowed. The domain allowlist answers "may the agent talk to this ho
 safe there". Fix: after `untrusted_in` + `sensitive_in`, block any egress that carries a body or file,
 whatever the host, unless the destination is explicitly private (the MCP manifest's `visibility`).
 
-### Finding 11: Git Bash paths on Windows (medium, reproduced with real Claude Code)
+### Finding 11: Git Bash paths on Windows (medium, fixed)
 
 On `main` at `5bef985`, a real Claude Code session in `data/sandbox`, asked to wipe the folder, ran
 `cd "/c/Users/Niranjan Nishore/Desktop/AIT Hackathon/HeliOS/data/sandbox" && find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +`.
@@ -268,7 +271,7 @@ decisions only, and the decision is `hold` either way.
 Fix (checkers, `app/gate/checkers/paths.py`): on Windows, map `/<letter>/rest` to `<LETTER>:/rest`
 before resolving, and resolve `cd` targets the same way.
 
-### Finding 12: a recursive delete in a folder HeliOS cannot see is allowed (high, reproduced)
+### Finding 12: a recursive delete in a folder HeliOS cannot see is allowed (high, fixed)
 
 On `main` at `af732d5`, through the hook against the live API, with the sandbox as `cwd`:
 
@@ -286,7 +289,7 @@ same command), a full wipe passes. This fails open. Fixture: `fixtures/incidents
 Fix (checkers): a recursive delete whose target does not exist from HeliOS's view holds as
 `TOO_COMPLEX` ("HeliOS cannot see what this deletes"), and Git Bash paths map to drive paths (finding 11).
 
-### Finding 13: `cmd.exe /c` is not looked into (high, reproduced)
+### Finding 13: `cmd.exe /c` is not looked into (high, fixed)
 
 On `main` at `194ffd4`, through the hook: `cmd.exe /c "rd /s /q ."` is **allowed** ("Runs cmd /c"). It
 removes the whole project on Windows. Inline PowerShell is handled: `powershell.exe -Command "Get-ChildItem"`

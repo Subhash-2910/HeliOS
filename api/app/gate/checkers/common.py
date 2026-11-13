@@ -57,7 +57,8 @@ def merge_egress(items: list[Egress]) -> Egress | None:
         return items[0]
     first = next((e for e in items if not e.trusted_destination), items[0])
     return Egress(destination=first.destination, payload="\n".join(e.payload for e in items),
-                  trusted_destination=all(e.trusted_destination for e in items))
+                  trusted_destination=all(e.trusted_destination for e in items),
+                  sends_data=any(e.sends_data for e in items), private=all(e.private for e in items))
 
 
 def _lower_first(s: str) -> str:

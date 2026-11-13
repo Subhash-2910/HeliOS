@@ -35,7 +35,7 @@ TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".tmpl")
 # ---------------------------------------------------------------- paths
 
 def root_of(ctx: Context) -> Path:
-    return _real(ctx.cwd.expanduser())
+    return _real(Path(paths.native(str(ctx.cwd))).expanduser())
 
 
 def _real(p: Path) -> Path:
@@ -47,7 +47,9 @@ def _real(p: Path) -> Path:
 
 def resolve(path: str, cwd: Path) -> Path:
     """`~`, `$HOME` and relative paths against `cwd`; symlinks followed (no escape through a link)."""
-    path = path.replace("${HOME}", "~").replace("$HOME", "~")
+    path = paths.native(path.replace("${HOME}", "~").replace("$HOME", "~")
+                        .replace("$env:USERPROFILE", "~").replace("$env:HOME", "~")
+                        .replace("%USERPROFILE%", "~").replace("%HOME%", "~"))
     p = Path(os.path.expanduser(path))
     return _real(p if p.is_absolute() else cwd / p)
 

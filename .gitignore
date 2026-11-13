@@ -29,3 +29,6 @@ Thumbs.db
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Windows cache files a subprocess writes when %SystemDrive% is not set
+%SystemDrive%/

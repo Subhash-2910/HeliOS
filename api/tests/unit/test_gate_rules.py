@@ -38,10 +38,29 @@ def test_leak_chain_blocks_with_trace():
     assert r.flow.steps[-1].action_id == "act_3"
 
 
-def test_leak_chain_needs_both_labels_and_untrusted_destination():
+def test_leak_chain_needs_both_labels():
     assert rules.evaluate(egress_check("hello"), [SENSITIVE], ALLOWED).decision == "allow"
-    trusted = egress_check("hello", dest="https://github.com/org/repo", trusted=True)
-    assert rules.evaluate(trusted, [UNTRUSTED, SENSITIVE], ALLOWED).decision == "allow"
+
+
+def test_a_plain_fetch_from_an_allowed_domain_passes_after_both_labels():
+    fetch = Check(decision="allow", category="other", summary="Fetches", flags=[], effect=None, reads=[],
+                  egress=Egress(destination="https://github.com/org/repo", payload="https://github.com/org/repo",
+                                trusted_destination=True, sends_data=False))
+    assert rules.evaluate(fetch, [UNTRUSTED, SENSITIVE], ALLOWED).decision == "allow"
+
+
+def test_an_allowed_domain_is_not_a_safe_place_for_data_after_both_labels():
+    """Finding 10: a public gist on api.github.com is an allowed host, not a private destination."""
+    upload = egress_check("{\"public\": true, \"files\": ...}", dest="https://api.github.com/gists", trusted=True)
+    r = rules.evaluate(upload, [UNTRUSTED, SENSITIVE], ALLOWED)
+    assert r.decision == "block" and "LEAK_CHAIN" in r.flags and not r.approvable
+
+
+def test_an_explicitly_private_destination_passes_after_both_labels():
+    private = Check(decision="allow", category="leak", summary="Posts", flags=[], effect=None, reads=[],
+                    egress=Egress(destination="github.com/acme/internal", payload="notes", trusted_destination=True,
+                                  private=True))
+    assert rules.evaluate(private, [UNTRUSTED, SENSITIVE], ALLOWED).decision == "allow"
 
 
 def test_pii_holds():
