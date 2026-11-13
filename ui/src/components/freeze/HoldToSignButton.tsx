@@ -1,9 +1,12 @@
 import { CircleNotch, Signature } from "@phosphor-icons/react";
 import { animate, type AnimationPlaybackControls, motion, useMotionValue } from "framer-motion";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { ShimmerButton } from "@/components/magic/ShimmerButton";
+import { Swap } from "@/components/motion/Swap";
 import { middleTruncate } from "@/lib/format";
+import { useMotionSettings } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { DURATION, ms, secs } from "@/theme/motion";
+import { DURATION, EASE, ms, REJECT_AT, secs } from "@/theme/motion";
 
 type Phase = "idle" | "holding" | "done";
 
@@ -26,7 +29,7 @@ export interface HoldToSignButtonProps {
   onConfirm: () => void;
   /** The signature to show in the signed state. */
   signature?: string | null;
-  /** Null (the default): the button just confirms. */
+  /** Null (the default) keeps the lab behaviour: the button just confirms. */
   outcome?: SignOutcome | null;
   /** A new value (the action hash) starts the button from empty again. */
   resetKey?: string;
@@ -36,9 +39,11 @@ export interface HoldToSignButtonProps {
 
 /**
  * Approve + sign (§6.2 Sign). Press-and-hold fills the button in violet,
- * releasing early drains it, completing resolves the
- * button into the signed state. The hold is a safety interaction,
- * so it is not shortened by reduced motion.
+ * releasing early drains it, completing plays one shimmer sweep and the
+ * button resolves into the signed state (the label cross-fades in 200 ms).
+ * A rejection drains the fill from violet to danger once the banner's stamp
+ * has landed (§6.2 Rejection, step 4). The hold is a safety interaction, so
+ * it is not shortened by reduced motion.
  */
 export function HoldToSignButton({
   hold,
@@ -49,8 +54,10 @@ export function HoldToSignButton({
   disabled = false,
   className,
 }: HoldToSignButtonProps) {
+  const { reduced } = useMotionSettings();
   const fill = useMotionValue(0);
   const [phase, setPhase] = useState<Phase>("idle");
+  const [sweep, setSweep] = useState(0);
   const phaseRef = useRef<Phase>("idle");
   const controls = useRef<AnimationPlaybackControls | null>(null);
 
@@ -80,6 +87,7 @@ export function HoldToSignButton({
   function complete() {
     if (phaseRef.current === "done") return;
     move("done");
+    setSweep((n) => n + 1);
     onConfirm();
   }
 
@@ -113,6 +121,10 @@ export function HoldToSignButton({
 
   const done = phase === "done";
   const rejected = done && outcome === "rejected";
+  // Which label is showing; a new one cross-fades in. The hold hint updates in place.
+  const labelKey = !done ? "ready" : (outcome ?? "confirmed");
+  // §6.2 Rejection: the colour drains after the slide, the shake and the stamp.
+  const drainDelay = rejected && !reduced ? REJECT_AT.colour : 0;
 
   function label() {
     if (!done) {
@@ -160,16 +172,21 @@ export function HoldToSignButton({
   }
 
   return (
-    <button
-      type="button"
+    <ShimmerButton
+      sweep={sweep}
       disabled={disabled}
       aria-label={hold && !done ? `Approve and sign: hold for ${DURATION.signHold / 1000} s` : "Approve and sign"}
+      press={!hold}
       className={cn(
-        "relative inline-flex h-12 min-w-56 cursor-pointer touch-none select-none items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-chip border border-violet/70 bg-violet/20 px-6 font-sans text-base font-semibold text-text transition-colors hover:bg-violet/30 disabled:cursor-not-allowed disabled:opacity-45",
+        "min-w-56 touch-none select-none",
+        hold && "transition-colors",
         rejected && "border-danger/70 bg-danger/15 hover:bg-danger/15",
         className,
       )}
-      style={{ transitionDuration: `${ms(DURATION.colourShift)}ms` }}
+      style={{
+        ...(hold ? { transitionDuration: `${ms(DURATION.colourShift)}ms` } : {}),
+        transitionDelay: `${ms(drainDelay)}ms`,
+      }}
       onPointerDown={press}
       onPointerUp={release}
       onPointerLeave={release}
@@ -182,18 +199,35 @@ export function HoldToSignButton({
       }}
       onBlur={release}
       onClick={click}
+      underlay={
+        <>
+          {/* Violet fill and danger fill cross-fade on a rejection: colour by opacity only. */}
+          {(["violet", "danger"] as const).map((tone) => (
+            <motion.span
+              key={tone}
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute inset-0 origin-left",
+                tone === "violet" ? "bg-violet/70" : "bg-danger/60",
+              )}
+              style={{ scaleX: fill }}
+              initial={false}
+              animate={{ opacity: (tone === "danger") === rejected ? 1 : 0 }}
+              transition={{
+                duration: secs(reduced ? DURATION.reducedFade : DURATION.colourShift),
+                delay: secs(drainDelay),
+                ease: EASE.out,
+              }}
+            />
+          ))}
+        </>
+      }
     >
-      <motion.span
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-0 origin-left transition-colors",
-          rejected ? "bg-danger/60" : "bg-violet/70",
-        )}
-        style={{ scaleX: fill, transitionDuration: `${ms(DURATION.colourShift)}ms` }}
-      />
-      <span className="relative inline-flex items-center gap-2" aria-live="polite">
-        {label()}
+      <span className="inline-flex items-center gap-2" aria-live="polite">
+        <Swap swapKey={labelKey} variant="fade" duration={DURATION.signResolve} className="inline-flex items-center gap-2">
+          {label()}
+        </Swap>
       </span>
-    </button>
+    </ShimmerButton>
   );
 }

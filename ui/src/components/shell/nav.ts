@@ -5,9 +5,9 @@ import {
   Eye,
   FlowArrow,
   GridFour,
-  Sliders,
   type Icon,
   Robot,
+  Sliders,
 } from "@phosphor-icons/react";
 
 export interface ScreenLink {

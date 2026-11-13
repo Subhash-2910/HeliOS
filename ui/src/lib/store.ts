@@ -291,13 +291,13 @@ interface ProposalState {
   /** The execution an undo is running for. */
   undoingId: string | null;
   undoFailures: Record<string, UndoFailure>;
+  /** Executions this tab knows are undone, including ones it only knows from the audit log. */
+  undoneIds: Record<string, true>;
   /** The session an "undo everything" is running for. */
   sessionUndoingId: string | null;
   /** The last session undo that worked: what it put back. */
   lastSessionUndo: SessionUndoResult | null;
   sessionUndoFailure: UndoFailure | null;
-  /** Executions this tab knows are undone, including ones it only knows from the audit log. */
-  undoneIds: Record<string, true>;
   /** The proposal a fresh preview is being fetched for. */
   previewingId: string | null;
   /** The proposal being signed and sent for approval. */
@@ -316,8 +316,6 @@ interface ProposalState {
   clearRejection: () => void;
   /** Undo one execution. A failure lands in `undoFailures`; it never throws. */
   undo: (executionId: string) => Promise<void>;
-  /** Fetch GET /api/executions (newest first) and merge it into `executions`. */
-  loadExecutions: () => Promise<void>;
   /**
    * Undo everything a session committed, newest first, all or nothing.
    * A failure lands in `sessionUndoFailure`; it never throws.
@@ -375,10 +373,10 @@ export const useProposalStore = create<ProposalState>((set, get) => ({
   restored: {},
   undoingId: null,
   undoFailures: {},
+  undoneIds: {},
   sessionUndoingId: null,
   lastSessionUndo: null,
   sessionUndoFailure: null,
-  undoneIds: {},
   previewingId: null,
   approvingId: null,
   signatures: {},
@@ -464,18 +462,6 @@ export const useProposalStore = create<ProposalState>((set, get) => ({
       set({ sessionUndoingId: null });
       void useSystemStore.getState().loadHealth();
     }
-  },
-  loadExecutions: async () => {
-    const { executions } = await api.listExecutions(undefined, { silent: true });
-    set((state) => {
-      const merged = { ...state.executions };
-      const undoneIds = { ...state.undoneIds };
-      for (const execution of executions) {
-        merged[execution.id] = execution;
-        if (execution.status === "undone") undoneIds[execution.id] = true;
-      }
-      return { executions: merged, undoneIds };
-    });
   },
   repreview: async (proposalId) => {
     if (get().previewingId !== null) return;
@@ -970,10 +956,10 @@ function resetProposals(): void {
     restored: {},
     undoingId: null,
     undoFailures: {},
+    undoneIds: {},
     sessionUndoingId: null,
     lastSessionUndo: null,
     sessionUndoFailure: null,
-    undoneIds: {},
     previewingId: null,
     approvingId: null,
     signatures: {},
@@ -1013,6 +999,15 @@ export function useFrozenPair(): { original: ProposalRecord | null; alternative:
     ? (records.find((r) => r.proposal.parent_id === original.proposal.id) ?? null)
     : null;
   return { original, alternative };
+}
+
+export async function playDemo(): Promise<void> {
+  useSessionStore.getState().clear();
+  resetProposals();
+  useDocsStore.setState({ findings: {}, looseFindings: [] });
+  useWorkflowsStore.setState({ replays: {} });
+  await useSystemStore.getState().loadHealth();
+  await api.devWsDemo();
 }
 
 /**

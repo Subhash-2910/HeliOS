@@ -289,4 +289,6 @@ export const api = {
   devChaos: (body: DevChaosRequest = { kind: "touch_duplicate" }, o?: CallOptions) =>
     request<DevChaosResponse>("POST", "/api/dev/chaos", { ...o, body }),
   devReload: (o?: CallOptions) => request<{ ok: boolean }>("POST", "/api/dev/reload", o),
+  /** Replays the whole demo event script over the WebSocket. */
+  devWsDemo: (o?: CallOptions) => request<{ ok: boolean }>("POST", "/api/dev/ws-demo", o),
 } as const;

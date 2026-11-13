@@ -3,10 +3,11 @@ import { motion } from "framer-motion";
 import { type ReactNode, useEffect, useRef } from "react";
 import { HoldToSignButton } from "@/components/freeze/HoldToSignButton";
 import { FREEZE_AT, type SigningState } from "@/components/freeze/model";
+import { BorderBeam } from "@/components/magic/BorderBeam";
 import { Button } from "@/components/ui/button";
 import { useMotionSettings } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { DURATION, EASE, ms, secs, spring, SPRING } from "@/theme/motion";
+import { DURATION, EASE, secs, spring, SPRING } from "@/theme/motion";
 
 export interface FreezeFrameProps {
   /** Accessible name of the dialog, e.g. "Frozen: DELETE on customers". */
@@ -25,7 +26,9 @@ export interface FreezeFrameProps {
 /**
  * The part of the freeze choreography that does not depend on the layout
  * (§6.2): the screen dims to 40%, the panel springs from 0.96 to 1, a thin red
- * ring pulses twice (no Border Beam).
+ * ring pulses twice, and the Border Beam runs until a decision.
+ * Held -> safe (the safer query) cross-fades the red border and frozen glow
+ * into the ok border: stacked layers, only their opacity moves.
  * Fills its nearest positioned ancestor.
  */
 export function FreezeFrame({ label, safe, intro = true, autoFocus = false, onDismiss, children }: FreezeFrameProps) {
@@ -37,6 +40,7 @@ export function FreezeFrame({ label, safe, intro = true, autoFocus = false, onDi
   }, [autoFocus]);
 
   const fade = { duration: secs(reduced ? DURATION.reducedFade : DURATION.dim), ease: EASE.linear };
+  const colour = { duration: secs(reduced ? DURATION.reducedFade : DURATION.colourShift), ease: EASE.out };
 
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center p-8">
@@ -54,19 +58,49 @@ export function FreezeFrame({ label, safe, intro = true, autoFocus = false, onDi
         animate={{ opacity: 1, scale: 1 }}
         transition={reduced ? fade : { ...spring(SPRING.freeze), opacity: fade }}
       >
+        {/* The frozen glow sits outside the clipped panel; it fades out on the safer query. */}
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-overlay shadow-glow-frozen"
+          initial={false}
+          animate={{ opacity: safe ? 0 : 1 }}
+          transition={colour}
+        />
         <section
           ref={panel}
           tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={label}
-          className={cn(
-            "relative h-full w-full overflow-hidden rounded-overlay border bg-bg-1 outline-none transition-[border-color,box-shadow]",
-            safe ? "border-ok/40" : "border-danger/50 shadow-glow-frozen",
-          )}
-          style={{ transitionDuration: `${ms(DURATION.colourShift)}ms` }}
+          // The 1 px border is drawn by the two layers below (p-px keeps the layout).
+          className="relative h-full w-full overflow-hidden rounded-overlay bg-bg-1 p-px outline-none"
         >
           {children}
+          {(["held", "safe"] as const).map((look) => (
+            <motion.div
+              key={look}
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute inset-0 rounded-[inherit] border",
+                look === "safe" ? "border-ok/40" : "border-danger/50",
+              )}
+              initial={false}
+              animate={{ opacity: (look === "safe") === safe ? 1 : 0 }}
+              transition={colour}
+            />
+          ))}
+          <motion.div
+            key={safe ? "safe" : "held"}
+            className="pointer-events-none absolute inset-px rounded-[inherit]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: secs(DURATION.chipIn), delay: secs(safe || !intro ? 0 : FREEZE_AT.beam) }}
+          >
+            <BorderBeam
+              from={safe ? "var(--ok)" : "var(--danger)"}
+              to={safe ? "var(--sun-gold)" : "var(--sun-orange)"}
+            />
+          </motion.div>
         </section>
         {!safe && !reduced && intro ? (
           <motion.div
