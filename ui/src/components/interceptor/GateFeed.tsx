@@ -23,7 +23,7 @@ import { useProposalStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /** The clock, ticking once a second while `active`. */
-function useNow(active: boolean): number {
+export function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
@@ -37,7 +37,7 @@ function useNow(active: boolean): number {
 /** Under this much time left, the countdown turns to the danger colour. */
 const URGENT_MS = 30_000;
 
-function Countdown({ action, now }: { action: GateAction; now: number }) {
+export function Countdown({ action, now }: { action: GateAction; now: number }) {
   const left = remainingMs(action, now);
   if (left === null) return null;
   return (
@@ -276,6 +276,8 @@ export function FilterBar({
   filters: GateFilters;
   onChange: (filters: GateFilters) => void;
 }) {
+  const showReplays = useGateStore((s) => s.showReplays);
+  const setShowReplays = useGateStore((s) => s.setShowReplays);
   return (
     <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2" role="group" aria-label="Filters">
       <FilterSelect
@@ -296,6 +298,22 @@ export function FilterBar({
         options={GATE_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABEL[c] }))}
         onChange={(value) => onChange({ ...filters, category: isOneOf(GATE_CATEGORIES, value) ? value : null })}
       />
+      {/* Incident replays ("inc_..." sessions) stay out of the live feed unless asked for. */}
+      <label
+        className={cn(
+          "flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-chip border bg-bg-2 px-2 text-sm whitespace-nowrap",
+          showReplays ? "border-sun-gold/60 text-text" : "border-line text-text-dim",
+        )}
+        title="Show the incident suite's replay sessions in the feed"
+      >
+        <input
+          type="checkbox"
+          checked={showReplays}
+          onChange={(event) => setShowReplays(event.target.checked)}
+          className="size-3.5 cursor-pointer accent-sun-gold"
+        />
+        Show replays
+      </label>
     </div>
   );
 }

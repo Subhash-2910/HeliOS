@@ -13,7 +13,7 @@ import type {
 } from "@contracts/schemas";
 import { create } from "zustand";
 import { API_BASE_URL, ApiError, type ApiErrorCode } from "@/lib/api";
-import { isRulesTestSession } from "@/lib/rules";
+import { isHiddenSession } from "@/lib/gate";
 import { wsClient } from "@/lib/ws";
 
 interface ErrorBody {
@@ -73,11 +73,11 @@ export const useAgentsStore = create<AgentsState>((set) => ({
   loaded: false,
   load: async () => {
     const { agents } = await gateAgentsApi.listAgents();
-    // The Rules screen's try-it sessions ("rules-test-...") are tests, not agents: hide them.
-    set({ agents: agents.filter((a) => !isRulesTestSession(a.session_ref)).sort(byRecent), loaded: true });
+    // Rules try-it sessions ("rules-test-...") are tests and incident replays ("inc_...") are not live agents: hide them.
+    set({ agents: agents.filter((a) => !isHiddenSession(a.session_ref)).sort(byRecent), loaded: true });
   },
   upsert: (agent) =>
-    set((s) => isRulesTestSession(agent.session_ref) ? s : ({
+    set((s) => isHiddenSession(agent.session_ref) ? s : ({
       agents: [...s.agents.filter((a) => a.session_ref !== agent.session_ref), agent].sort(byRecent),
       loaded: true,
     })),

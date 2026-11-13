@@ -56,7 +56,7 @@ const COUNT_LABEL: Record<string, string> = {
   findings: "Findings",
 };
 
-function Flags({ flags }: { flags: GateIndicator[] }) {
+export function Flags({ flags }: { flags: GateIndicator[] }) {
   if (flags.length === 0) return null;
   return (
     <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Why HeliOS stepped in">
@@ -73,7 +73,7 @@ function Flags({ flags }: { flags: GateIndicator[] }) {
 }
 
 /** The numbers of an effect, big and first. Every value is the API's. */
-function Counts({ counts }: { counts: Record<string, number> }) {
+export function Counts({ counts }: { counts: Record<string, number> }) {
   const entries = Object.entries(counts);
   if (entries.length === 0) return null;
   return (
@@ -359,7 +359,7 @@ function SqlCard({ action }: { action: GateAction }) {
   );
 }
 
-function CategoryBody({ action }: { action: GateAction }): ReactNode {
+export function CategoryBody({ action }: { action: GateAction }): ReactNode {
   switch (action.verdict.category) {
     case "files":
       return <FilesCard action={action} />;

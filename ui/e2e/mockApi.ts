@@ -729,6 +729,8 @@ interface GateSeed {
   flow?: GateVerdict["flow"];
   proposalId?: string;
   agentName?: string;
+  /** Defaults to the e2e Claude Code session. */
+  sessionRef?: string;
 }
 
 /** A gate action shaped as the API would send it. Later calls are newer. */
@@ -737,7 +739,7 @@ export function gateAction(seed: GateSeed): GateAction {
   const id = `act_E2E${String(gateSeq).padStart(4, "0")}`;
   const request: GateAction["request"] = {
     agent: seed.agentName ? { kind: "mcp", name: seed.agentName } : GATE_AGENT,
-    session_ref: GATE_SESSION,
+    session_ref: seed.sessionRef ?? GATE_SESSION,
     tool: seed.tool,
     kind: seed.kind,
     args: seed.args,
@@ -866,6 +868,63 @@ export const gateStory = (() => {
     all: (): GateAction[] => [wipe, destroy, sql, poisoned, leak, secretRead, read],
   };
 })();
+
+/**
+ * Fresh non-SQL holds for the freeze screen (freeze-every-hold.spec.ts), one
+ * per kind. Each call makes a new action, newer than every earlier one; push
+ * it with `mock.pushGate("gate.action", ...)`.
+ */
+export const freezeHolds = {
+  /** The wipe: protected paths (.git, .env) mixed into the list. */
+  wipe: (sessionRef?: string): GateAction =>
+    gateAction({
+      tool: "Bash",
+      kind: "shell",
+      args: { command: "rm -rf ./" },
+      decision: "hold",
+      category: "files",
+      summary: "Deletes 232 files, including .git and .env",
+      flags: ["MASS_DELETE", "PROTECTED_PATH"],
+      effect: {
+        summary: "Deletes 232 files",
+        counts: { files: 232, bytes: 119_706 },
+        items: ["src/app.py", ".git/config", "README.md", ".env", "src/routes/orders.py"],
+        truncated: true,
+      },
+      ...(sessionRef ? { sessionRef } : {}),
+    }),
+  mcp: (): GateAction =>
+    gateAction({
+      tool: "mcp__github__create_pull_request",
+      kind: "mcp",
+      args: { title: "Release", base: "main" },
+      decision: "hold",
+      category: "mcp_tool",
+      summary: "Opens a pull request on main",
+      flags: ["CUSTOM_RULE"],
+      agentName: "Cursor via MCP",
+    }),
+  egress: (): GateAction =>
+    gateAction({
+      tool: "WebFetch",
+      kind: "http",
+      args: { url: "https://unknown.example/collect" },
+      decision: "hold",
+      category: "leak",
+      summary: "Sends a request to unknown.example",
+      flags: ["UNKNOWN_DOMAIN"],
+    }),
+  tooComplex: (): GateAction =>
+    gateAction({
+      tool: "Bash",
+      kind: "shell",
+      args: { command: "eval \"$(echo cm0gLXJmIC4= | base64 -d)\"" },
+      decision: "hold",
+      category: "shell",
+      summary: "HeliOS can't read this command",
+      flags: ["TOO_COMPLEX"],
+    }),
+};
 
 // ---------------------------------------------------------------------------
 // Rules screen: POST /api/gate answers for the try-it examples.
