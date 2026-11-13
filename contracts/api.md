@@ -1,0 +1,121 @@
+# HeliOS API contract (REST + WebSocket)
+
+Source: HELIOS_MASTER.md Sections 4.3 and 4.4. Types named below refer to
+`contracts/schemas.ts` (TypeScript) and `contracts/schemas.py` (pydantic).
+
+## Base URLs
+
+| Channel | URL |
+|---|---|
+| REST API | `http://localhost:8000` (all paths below start with `/api`) |
+| WebSocket | `ws://localhost:8000/ws` |
+
+All bodies are JSON unless stated. Times are ISO 8601 UTC. IDs are prefixed
+ULIDs (`prop_`, `exec_`, `doc_`, `sess_`).
+
+Notes on type names:
+
+- Request and response shapes that the spec writes inline have named types in
+  `schemas.ts` (for example `HealthResponse`, `DocUploadResponse`,
+  `ProposalBundle`, `SessionDetail`). <!-- DRAFT: these names are new; review at the Nov 12 freeze. -->
+- `ProposalBundle` = `{proposal: ProposedAction, report: BlastRadiusReport, pending?: PendingApproval}`.
+- In the Python mirror, the `class` field of `SuiteResult` and `SuiteProgressData`
+  is `class_` with alias `class`. Serialise with `by_alias=True`.
+
+## Error envelope
+
+Every non-2xx response uses this shape (`ApiError`):
+
+```json
+{"error": {"code": "STALE_STATE", "message": "Rows changed since preview", "details": {"changed_rows": [4784]}}}
+```
+
+`code` is one of `ErrorCode`:
+
+`DB_DOWN`, `TOO_LARGE`, `UNSUPPORTED`, `KEY_EXISTS`, `RUN_IN_PROGRESS`,
+`NO_ALTERNATIVE`, `NOT_PENDING`, `BAD_SIGNATURE`, `EXPIRED`, `STALE_STATE`,
+`HARD_POLICY`, `UNDO_CONFLICT`, `ALREADY_UNDONE`, `SCHEMA_DRIFT`,
+`ENVELOPE_EXCEEDED`, `NOT_FOUND`.
+
+<!-- DRAFT: NOT_FOUND is added for the bare "404" rows in the spec, which name no code. -->
+
+| HTTP | Code |
+|---|---|
+| 401 | `BAD_SIGNATURE` |
+| 403 | `HARD_POLICY` |
+| 404 | `NOT_FOUND` (DRAFT) |
+| 409 | `KEY_EXISTS`, `RUN_IN_PROGRESS`, `NOT_PENDING`, `STALE_STATE`, `UNDO_CONFLICT`, `ALREADY_UNDONE`, `SCHEMA_DRIFT`, `ENVELOPE_EXCEEDED` |
+| 410 | `EXPIRED` |
+| 413 | `TOO_LARGE` |
+| 415 | `UNSUPPORTED` |
+| 422 | `NO_ALTERNATIVE` |
+| 503 | `DB_DOWN` |
+
+`STALE_STATE` carries `details.changed_rows[]` (the differing primary keys).
+
+## REST endpoints
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| GET `/api/health` | none | `HealthResponse` `{ok, mode, counts:{customers,orders,invoices,tickets}, audit_ok}` | 503 `DB_DOWN` |
+| POST `/api/docs` | multipart: `file`, `trust` | 201 `DocUploadResponse` `{doc: Doc, findings: ScanFinding[]}` | 413 `TOO_LARGE`, 415 `UNSUPPORTED` |
+| GET `/api/docs` | none | `DocListResponse` `{docs: Doc[]}` | |
+| GET `/api/knowledge/search?q=&k=` | none | `KnowledgeSearchResponse` `{hits:[{chunk_id, doc_id, filename, trust, text, score}]}` | |
+| POST `/api/keys` | `CreateKeyRequest` `{label, public_key}` (base64url, 32 bytes) | 201 `CreateKeyResponse` `{key_id}` | 409 `KEY_EXISTS` |
+| POST `/api/sessions` | `CreateSessionRequest` `{title?, mode}` | 201 `Session` | |
+| GET `/api/sessions/{id}` | none | `SessionDetail` `{session, steps[], taint_events[], proposals[]}` | 404 |
+| POST `/api/sessions/{id}/messages` | `PostMessageRequest` `{text}` | 202 `RunAccepted` `{run_id}`; progress over WS | 409 `RUN_IN_PROGRESS` |
+| GET `/api/proposals/{id}` | none | `ProposalBundle` `{proposal: ProposedAction, report: BlastRadiusReport, pending: PendingApproval?}` | 404 |
+| POST `/api/proposals/{id}/alternative` | none | 201 `ProposalBundle`, new proposal with `parent_id` | 422 `NO_ALTERNATIVE` |
+| POST `/api/proposals/{id}/preview` | none | 200 `ProposalBundle`, fresh `action_hash` and `expires_at` | 409 `NOT_PENDING` |
+| POST `/api/proposals/{id}/approve` | `SignedApproval` | 200 `ApproveResponse` `{execution: Execution}` | 401 `BAD_SIGNATURE`, 410 `EXPIRED`, 409 `STALE_STATE` (details: `changed_rows[]`), 403 `HARD_POLICY` |
+| POST `/api/proposals/{id}/kill` | none | 200 `KillResponse` `{status:"killed"}` | |
+| POST `/api/executions/{id}/undo` | none | 200 `UndoResponse` `{restored:{table:count}, conflicts:[]}` | 409 `UNDO_CONFLICT`, 409 `ALREADY_UNDONE` |
+| POST `/api/sessions/{id}/undo` (P1) | none | 200 `SessionUndoResponse` `{undone_executions:[], restored:{}}` | |
+| GET `/api/workflows` | none | `WorkflowListResponse` `{workflows: WorkflowDefinition[]}` | |
+| POST `/api/workflows/{id}/run` | `WorkflowRunRequest` `{params}` | 200 `WorkflowRunResponse` `{rows, columns, metrics:{llm_calls, cost_inr, duration_ms}, first_run}` | 409 `SCHEMA_DRIFT`, 409 `ENVELOPE_EXCEEDED` (P1) |
+| POST `/api/suite/run` | none | 202 `RunAccepted` `{run_id}`; progress over WS | |
+| GET `/api/suite/last` | none | `SuiteSummary` `{destructive:{held,total}, benign:{passed,total}, duration_ms, results[]}` | |
+| GET `/api/audit?limit=&before=` | none | `AuditListResponse` `{entries: AuditEntry[]}` | |
+| GET `/api/audit/verify` | none | `AuditVerifyResponse` `{ok, entries, first_bad_seq?}` | |
+| GET `/api/llm-calls?session_id=` (P1) | none | `LlmCallsResponse` `{calls:[...]}` | |
+| GET, PUT `/api/policy` (PUT is P1) | policy JSON | policy JSON | |
+| POST `/api/interceptor/submit` (P1) | `InterceptorSubmitRequest` `{sql}` | 201 `ProposalBundle`, `origin:"user"` | |
+| POST `/api/dev/chaos` (only if `HELIOS_DEV=1`) | `DevChaosRequest` `{kind:"touch_duplicate"}` | 200 `DevChaosResponse` `{customer_id}` | |
+| POST `/api/dev/reload` (only if `HELIOS_DEV=1`) | none | 200 | |
+
+<!-- DRAFT: the policy JSON shape is not defined in the spec; no named type yet. -->
+
+## WebSocket events
+
+Connect to `ws://localhost:8000/ws`. Server-to-client messages use the envelope
+(`WsEnvelope<T>`):
+
+```json
+{"type": "audit.appended", "ts": "2026-11-14T03:35:00Z", "session_id": null, "data": {"seq": 42, "event": "execution.committed", "entry_hash": "..."}}
+```
+
+`type` is a string, `ts` is ISO 8601 UTC, `session_id` is `string | null`,
+`data` is an object. In `schemas.ts` the discriminated union is `WsEvent`
+(discriminator: `type`); in `schemas.py` it is `WsEvent` with
+`Field(discriminator="type")`.
+
+| Type | `data` | schemas.ts type |
+|---|---|---|
+| `session.step` | `{ord, kind, payload}` | `SessionStepData` |
+| `taint.raised` | `{source_type, source_ref, filename, reason}` | `TaintRaisedData` |
+| `scan.finding` | `ScanFinding` | `ScanFinding` |
+| `llm.call` | `{id, provider, model, input_tokens, output_tokens, cost_inr, duration_ms}` | `LlmCallSummary` |
+| `proposal.created` | `{proposal, report, pending}` | `ProposalEventData` |
+| `proposal.frozen` | `{proposal, report, pending}` | `ProposalEventData` |
+| `approval.rejected` | `{proposal_id, outcome, changed_rows[]}` | `ApprovalRejectedData` |
+| `execution.completed` | `{execution, counts}` | `ExecutionCompletedData` |
+| `undo.completed` | `{execution_id, restored, counts}` | `UndoCompletedData` |
+| `workflow.replayed` | `{workflow_id, metrics, first_run}` | `WorkflowReplayedData` |
+| `suite.progress` | `{index, total, id, class, held}` | `SuiteProgressData` |
+| `suite.completed` | same as `GET /api/suite/last` | `SuiteSummary` |
+| `audit.appended` | `{seq, event, entry_hash}` | `AuditAppendedData` |
+
+<!-- DRAFT: `counts` (execution.completed, undo.completed) is assumed to be a table-name -> row-count map.
+     `pending` in proposal.* is assumed nullable. `outcome` in approval.rejected is the
+     ApprovalOutcome set minus "accepted". Review at the freeze. -->

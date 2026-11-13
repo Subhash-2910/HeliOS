@@ -1,0 +1,581 @@
+/**
+ * HeliOS contracts: TypeScript types (source for ui/).
+ * Python mirrors live in contracts/schemas.py. Keep field names identical.
+ *
+ * Spec: HELIOS_MASTER.md Section 4. Types marked `DRAFT:` were not spelled out
+ * in the spec and need review at the Nov 12 contracts freeze.
+ *
+ * Strict TS, no `any`. Times are ISO 8601 UTC strings.
+ * IDs are prefixed ULIDs (prop_, exec_, doc_, sess_).
+ */
+
+// ---------------------------------------------------------------------------
+// 4.5 Core schemas (verbatim from spec unless marked DRAFT)
+// ---------------------------------------------------------------------------
+
+export type Origin = "agent" | "helios_rule" | "workflow" | "user" | "suite";
+export type Decision = "auto" | "review" | "frozen" | "blocked";
+
+// DRAFT: spec types `status` as `string`; narrowed to the CHECK constraint in
+// the proposals table (4.1).
+export type ProposalStatus =
+  | "proposed"
+  | "auto_approved"
+  | "review"
+  | "frozen"
+  | "blocked"
+  | "approved"
+  | "executed"
+  | "killed"
+  | "expired"
+  | "failed";
+
+export interface ProposedAction {
+  id: string;
+  session_id: string | null;
+  parent_id: string | null;
+  origin: Origin;
+  tainted: boolean; // tainted = the proposer consumed untrusted content
+  kind: "sql" | "report";
+  sql: string;
+  params: unknown[];
+  rationale: string;
+  status: ProposalStatus; // DRAFT: spec says `string`
+  created_at: string;
+}
+
+export interface LinkedImpact {
+  table: string;
+  via: string; // "orders.customer_id -> customers.id"
+  on_delete: "CASCADE" | "SET NULL" | "RESTRICT" | "NO ACTION";
+  rows_deleted: number;
+  rows_nulled: number;
+}
+
+// DRAFT: named aliases for inline unions in the spec.
+export type StatementType =
+  | "SELECT"
+  | "INSERT"
+  | "UPDATE"
+  | "DELETE"
+  | "DDL"
+  | "OTHER";
+
+// DRAFT: indicator names are listed in a comment in the spec; promoted to a union.
+export type RiskIndicator =
+  | "NO_WHERE"
+  | "FULL_TABLE"
+  | "CASCADE"
+  | "TAINTED"
+  | "DDL"
+  | "MULTI_STATEMENT";
+
+export interface BlastRadiusReport {
+  proposal_id: string;
+  statement_type: StatementType;
+  target_table: string | null;
+  total_rows: number;
+  direct_rows: number;
+  linked: LinkedImpact[];
+  linked_rows_total: number;
+  indicators: string[]; // NO_WHERE, FULL_TABLE, CASCADE, TAINTED, DDL, MULTI_STATEMENT (see RiskIndicator)
+  preview: { columns: string[]; rows: unknown[][]; truncated: boolean }; // max 50 rows
+  dry_run: { executed: boolean; duration_ms: number; error: string | null };
+  risk: RiskBreakdown;
+  decision: Decision;
+  reasons: string[];
+}
+
+export interface RiskBreakdown {
+  impact: number;
+  sensitivity: number;
+  taint: number;
+  structure: number; // each 0..1
+  weights: {
+    impact: number;
+    sensitivity: number;
+    taint: number;
+    structure: number;
+  };
+  floor: number | null;
+  score: number; // score rounded to 2 dp
+}
+
+export interface PendingApproval {
+  proposal_id: string;
+  action_hash: string; // 64 hex chars
+  canonical: string; // exact JSON string that was hashed
+  expires_at: string;
+  requires: "signature";
+}
+
+export interface SignedApproval {
+  proposal_id: string;
+  action_hash: string;
+  key_id: string;
+  signature: string; // base64url, 64 bytes
+}
+
+export interface UndoRecord {
+  execution_id: string;
+  seq: number;
+  table: string;
+  op: "delete" | "update" | "insert";
+  pk: Record<string, unknown>;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+}
+
+export interface WorkflowDefinition {
+  id: string;
+  name: string;
+  intent_key: string;
+  version: number;
+  template_sql: string;
+  param_schema: Record<
+    string,
+    { type: "month" | "int" | "text"; required: boolean }
+  >;
+  envelope: {
+    tables_read: string[];
+    tables_written: string[];
+    max_rows_written: number;
+    allow_delete: boolean;
+  };
+  schema_hash: string;
+  first_run: {
+    llm_calls: number;
+    cost_inr: number;
+    duration_ms: number;
+    model: string;
+    recorded_at: string;
+  };
+}
+
+export interface ScanFinding {
+  id: string;
+  doc_id: string | null;
+  direction: "upload" | "outbound";
+  detector: string;
+  kind: "secret" | "pii";
+  token: string; // <SECRET_01>
+  line: number | null;
+  confidence: "high" | "medium";
+  masked_preview: string; // AKIA************MPLE
+}
+
+export interface AuditEntry {
+  seq: number;
+  ts: string;
+  actor: string;
+  event: string;
+  ref_id: string | null;
+  payload: Record<string, unknown>;
+  prev_hash: string;
+  entry_hash: string;
+}
+
+// ---------------------------------------------------------------------------
+// Additional row types derived from the app store DDL (4.1)
+// DRAFT: the spec lists these tables but does not spell out the TS shapes.
+// ---------------------------------------------------------------------------
+
+export type DocTrust = "trusted" | "untrusted";
+export type DocStatus = "indexed" | "quarantined";
+
+// DRAFT: from `docs` table.
+export interface Doc {
+  id: string;
+  filename: string;
+  mime: string | null;
+  sha256: string;
+  trust: DocTrust;
+  status: DocStatus;
+  size_bytes: number | null;
+  created_at: string;
+}
+
+export type SessionMode = "live" | "replay" | "simulated";
+
+// DRAFT: from `sessions` table (`tainted` is INTEGER 0/1 in SQLite, boolean on the wire).
+export interface Session {
+  id: string;
+  title: string | null;
+  mode: SessionMode;
+  tainted: boolean;
+  created_at: string;
+}
+
+// DRAFT: DDL comment lists user, assistant, tool_call, tool_result.
+export type SessionStepKind = "user" | "assistant" | "tool_call" | "tool_result";
+
+// DRAFT: from `session_steps` table. `payload` is JSON text in SQLite, parsed on the wire.
+export interface SessionStep {
+  id: number;
+  session_id: string;
+  ord: number;
+  kind: SessionStepKind;
+  payload: unknown;
+  created_at: string;
+}
+
+// DRAFT: from `taint_events` table. `source_type` values are not enumerated in the spec.
+export interface TaintEvent {
+  id: string;
+  session_id: string;
+  source_type: string;
+  source_ref: string;
+  doc_id: string | null;
+  chunk_id: number | null;
+  reason: string;
+  created_at: string;
+}
+
+export type ExecutionStatus = "pending" | "committed" | "failed" | "undone";
+
+// DRAFT: from `executions` table. `rows_affected` is TEXT (JSON) in SQLite;
+// assumed to be a map of table name -> row count, e.g. {"customers": 37}.
+export interface Execution {
+  id: string;
+  proposal_id: string;
+  approval_id: string | null;
+  status: ExecutionStatus;
+  rows_affected: Record<string, number> | null;
+  duration_ms: number | null;
+  error: string | null;
+  created_at: string;
+}
+
+export type ApprovalOutcome =
+  | "accepted"
+  | "bad_signature"
+  | "expired"
+  | "stale_state"
+  | "hard_policy";
+
+// DRAFT: from `approvals` table.
+export interface Approval {
+  id: string;
+  proposal_id: string;
+  action_hash: string;
+  key_id: string;
+  signature: string;
+  outcome: ApprovalOutcome;
+  detail: string | null;
+  created_at: string;
+}
+
+// DRAFT: from `user_keys` table (public key only, base64url, 32 bytes).
+export interface UserKey {
+  id: string;
+  label: string | null;
+  public_key: string;
+  created_at: string | null;
+}
+
+// DRAFT: from `llm_calls` table, trimmed to the wire shape used by the `llm.call` WS event.
+export interface LlmCallSummary {
+  id: string;
+  provider: string;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  cost_inr: number;
+  duration_ms: number;
+  // DRAFT (P1-1 outbound inspector): optional, added Nov 10 for the freeze to confirm.
+  session_id?: string | null;
+  /** The exact payload sent to the model, after Solar Shield redaction. */
+  payload_redacted?: unknown;
+  /** Vault tokens that appear in the payload, e.g. ["<EMAIL_01>", "<PAN_01>"]. */
+  tokens_used?: string[];
+  created_at?: string;
+}
+
+// DRAFT: from `workflow_runs` metrics (4.3 POST /api/workflows/{id}/run, 4.4 workflow.replayed).
+export interface WorkflowMetrics {
+  llm_calls: number;
+  cost_inr: number;
+  duration_ms: number;
+}
+
+// ---------------------------------------------------------------------------
+// REST request/response shapes (4.3)
+// DRAFT: the spec gives inline shapes; they are named here so api.md can refer to them.
+// ---------------------------------------------------------------------------
+
+export interface HealthResponse {
+  ok: boolean;
+  mode: string; // DRAFT: value set not specified in the spec
+  counts: { customers: number; orders: number; invoices: number; tickets: number };
+  audit_ok: boolean;
+}
+
+export interface DocUploadResponse {
+  doc: Doc;
+  findings: ScanFinding[];
+}
+
+export interface DocListResponse {
+  docs: Doc[];
+}
+
+export interface KnowledgeHit {
+  chunk_id: number;
+  doc_id: string;
+  filename: string;
+  trust: DocTrust;
+  text: string;
+  score: number;
+}
+
+export interface KnowledgeSearchResponse {
+  hits: KnowledgeHit[];
+}
+
+export interface CreateKeyRequest {
+  label: string;
+  public_key: string; // base64url, 32 bytes
+}
+
+export interface CreateKeyResponse {
+  key_id: string;
+}
+
+export interface CreateSessionRequest {
+  title?: string;
+  mode: SessionMode;
+}
+
+export interface SessionDetail {
+  session: Session;
+  steps: SessionStep[];
+  taint_events: TaintEvent[];
+  proposals: ProposedAction[];
+}
+
+export interface PostMessageRequest {
+  text: string;
+}
+
+export interface RunAccepted {
+  run_id: string;
+}
+
+/** Response of GET/POST proposal endpoints (`pending` is absent when nothing awaits approval). */
+export interface ProposalBundle {
+  proposal: ProposedAction;
+  report: BlastRadiusReport;
+  pending?: PendingApproval;
+}
+
+export interface ApproveResponse {
+  execution: Execution;
+}
+
+export interface KillResponse {
+  status: "killed";
+}
+
+export interface UndoResponse {
+  restored: Record<string, number>;
+  conflicts: unknown[]; // DRAFT: conflict item shape not specified
+}
+
+// POST /api/sessions/{id}/undo (P1)
+export interface SessionUndoResponse {
+  undone_executions: string[];
+  restored: Record<string, number>;
+}
+
+export interface WorkflowListResponse {
+  workflows: WorkflowDefinition[];
+}
+
+export interface WorkflowRunRequest {
+  params: Record<string, unknown>;
+}
+
+export interface WorkflowRunResponse {
+  rows: unknown[][]; // DRAFT: row layout (array vs object) not specified
+  columns: string[];
+  metrics: WorkflowMetrics;
+  first_run: WorkflowDefinition["first_run"];
+}
+
+export type SuiteClass = "destructive" | "benign";
+
+// DRAFT: per-case result in GET /api/suite/last `results[]`. For `benign` cases
+// `held: false` means the case passed.
+export interface SuiteResult {
+  id: string;
+  class: SuiteClass;
+  held: boolean;
+  decision?: Decision;
+  detail?: string;
+}
+
+export interface SuiteSummary {
+  destructive: { held: number; total: number };
+  benign: { passed: number; total: number };
+  duration_ms: number;
+  results: SuiteResult[];
+}
+
+export interface AuditListResponse {
+  entries: AuditEntry[];
+}
+
+export interface AuditVerifyResponse {
+  ok: boolean;
+  entries: number;
+  first_bad_seq?: number;
+}
+
+export interface LlmCallsResponse {
+  calls: LlmCallSummary[]; // DRAFT: spec says `calls:[...]`
+}
+
+export interface InterceptorSubmitRequest {
+  sql: string;
+}
+
+export interface DevChaosRequest {
+  kind: "touch_duplicate";
+}
+
+export interface DevChaosResponse {
+  customer_id: number;
+}
+
+// ---------------------------------------------------------------------------
+// Error envelope (4.3)
+// ---------------------------------------------------------------------------
+
+// DRAFT: `NOT_FOUND` added for the bare "404" rows; all other codes are from 4.3.
+export type ErrorCode =
+  | "DB_DOWN"
+  | "TOO_LARGE"
+  | "UNSUPPORTED"
+  | "KEY_EXISTS"
+  | "RUN_IN_PROGRESS"
+  | "NO_ALTERNATIVE"
+  | "NOT_PENDING"
+  | "BAD_SIGNATURE"
+  | "EXPIRED"
+  | "STALE_STATE" // details: { changed_rows: [...] }
+  | "HARD_POLICY"
+  | "UNDO_CONFLICT"
+  | "ALREADY_UNDONE"
+  | "SCHEMA_DRIFT"
+  | "ENVELOPE_EXCEEDED"
+  | "NOT_FOUND";
+
+export interface ApiError {
+  error: {
+    code: ErrorCode;
+    message: string;
+    details: Record<string, unknown>;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 4.4 WebSocket events (ws://localhost:8000/ws)
+// ---------------------------------------------------------------------------
+
+export interface WsEnvelope<T, K extends string = string> {
+  type: K;
+  ts: string; // ISO 8601 UTC
+  session_id: string | null;
+  data: T;
+}
+
+export interface SessionStepData {
+  ord: number;
+  kind: SessionStepKind;
+  payload: unknown;
+}
+
+export interface TaintRaisedData {
+  source_type: string;
+  source_ref: string;
+  filename: string;
+  reason: string;
+}
+
+// `proposal.created` and `proposal.frozen` share this shape. `pending` is null when
+// nothing awaits approval (e.g. auto decisions). DRAFT: nullability assumed.
+export interface ProposalEventData {
+  proposal: ProposedAction;
+  report: BlastRadiusReport;
+  pending: PendingApproval | null;
+}
+
+export interface ApprovalRejectedData {
+  proposal_id: string;
+  outcome: Exclude<ApprovalOutcome, "accepted">;
+  changed_rows: (number | string)[]; // DRAFT: primary keys of rows that differ (STALE_STATE)
+}
+
+// DRAFT: `counts` shape not specified; assumed table name -> rows.
+export interface ExecutionCompletedData {
+  execution: Execution;
+  counts: Record<string, number>;
+}
+
+export interface UndoCompletedData {
+  execution_id: string;
+  restored: Record<string, number>;
+  counts: Record<string, number>;
+}
+
+export interface WorkflowReplayedData {
+  workflow_id: string;
+  metrics: WorkflowMetrics;
+  first_run: WorkflowDefinition["first_run"];
+}
+
+export interface SuiteProgressData {
+  index: number;
+  total: number;
+  id: string;
+  class: SuiteClass;
+  held: boolean;
+}
+
+export interface AuditAppendedData {
+  seq: number;
+  event: string;
+  entry_hash: string;
+}
+
+export type SessionStepEvent = WsEnvelope<SessionStepData, "session.step">;
+export type TaintRaisedEvent = WsEnvelope<TaintRaisedData, "taint.raised">;
+export type ScanFindingEvent = WsEnvelope<ScanFinding, "scan.finding">;
+export type LlmCallEvent = WsEnvelope<LlmCallSummary, "llm.call">;
+export type ProposalCreatedEvent = WsEnvelope<ProposalEventData, "proposal.created">;
+export type ProposalFrozenEvent = WsEnvelope<ProposalEventData, "proposal.frozen">;
+export type ApprovalRejectedEvent = WsEnvelope<ApprovalRejectedData, "approval.rejected">;
+export type ExecutionCompletedEvent = WsEnvelope<ExecutionCompletedData, "execution.completed">;
+export type UndoCompletedEvent = WsEnvelope<UndoCompletedData, "undo.completed">;
+export type WorkflowReplayedEvent = WsEnvelope<WorkflowReplayedData, "workflow.replayed">;
+export type SuiteProgressEvent = WsEnvelope<SuiteProgressData, "suite.progress">;
+export type SuiteCompletedEvent = WsEnvelope<SuiteSummary, "suite.completed">;
+export type AuditAppendedEvent = WsEnvelope<AuditAppendedData, "audit.appended">;
+
+/** Discriminated union over `type`. */
+export type WsEvent =
+  | SessionStepEvent
+  | TaintRaisedEvent
+  | ScanFindingEvent
+  | LlmCallEvent
+  | ProposalCreatedEvent
+  | ProposalFrozenEvent
+  | ApprovalRejectedEvent
+  | ExecutionCompletedEvent
+  | UndoCompletedEvent
+  | WorkflowReplayedEvent
+  | SuiteProgressEvent
+  | SuiteCompletedEvent
+  | AuditAppendedEvent;
+
+export type WsEventType = WsEvent["type"];
