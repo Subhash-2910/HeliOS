@@ -740,11 +740,6 @@ export function loadShellData(): void {
   void useAuditStore.getState().runVerify().catch(ignore);
 }
 
-/**
- * Dev only: clear what the last run left behind, then ask the API to replay
- * the stub demo script over the WebSocket. Throws the ApiError on failure
- * (api.ts has already shown the toast).
- */
 function resetProposals(): void {
   useProposalStore.setState({
     byId: {},
@@ -794,15 +789,6 @@ export function useFrozenPair(): { original: ProposalRecord | null; alternative:
     ? (records.find((r) => r.proposal.parent_id === original.proposal.id) ?? null)
     : null;
   return { original, alternative };
-}
-
-export async function playDemo(): Promise<void> {
-  useSessionStore.getState().clear();
-  resetProposals();
-  useDocsStore.setState({ findings: {}, looseFindings: [] });
-  useWorkflowsStore.setState({ replays: {} });
-  await useSystemStore.getState().loadHealth();
-  await api.devWsDemo();
 }
 
 let realtimeStarted = false;

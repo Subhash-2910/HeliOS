@@ -22,13 +22,11 @@ import type {
   InterceptorSubmitRequest,
   KillResponse,
   KnowledgeSearchResponse,
-  LlmCallsResponse,
   PostMessageRequest,
   ProposalBundle,
   RunAccepted,
   Session,
   SessionDetail,
-  SessionUndoResponse,
   SignedApproval,
   SuiteSummary,
   UndoResponse,
@@ -224,8 +222,6 @@ export const api = {
       ...o,
       body,
     }),
-  undoSession: (id: string, o?: CallOptions) =>
-    request<SessionUndoResponse>("POST", `/api/sessions/${encodeURIComponent(id)}/undo`, o),
 
   // Proposals
   getProposal: (id: string, o?: CallOptions) =>
@@ -264,8 +260,6 @@ export const api = {
   verifyAudit: (o?: CallOptions) => request<AuditVerifyResponse>("GET", "/api/audit/verify", o),
 
   // P1
-  listLlmCalls: (sessionId: string, o?: CallOptions) =>
-    request<LlmCallsResponse>("GET", "/api/llm-calls", { ...o, query: { session_id: sessionId } }),
   getPolicy: (o?: CallOptions) => request<PolicyDocument>("GET", "/api/policy", o),
   putPolicy: (body: PolicyDocument, o?: CallOptions) =>
     request<PolicyDocument>("PUT", "/api/policy", { ...o, body }),
@@ -276,6 +270,4 @@ export const api = {
   devChaos: (body: DevChaosRequest = { kind: "touch_duplicate" }, o?: CallOptions) =>
     request<DevChaosResponse>("POST", "/api/dev/chaos", { ...o, body }),
   devReload: (o?: CallOptions) => request<{ ok: boolean }>("POST", "/api/dev/reload", o),
-  /** Replays the whole stub demo event script over the WebSocket. */
-  devWsDemo: (o?: CallOptions) => request<{ ok: boolean }>("POST", "/api/dev/ws-demo", o),
 } as const;
