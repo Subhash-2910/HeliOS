@@ -1,4 +1,4 @@
-"""Rule-based safer alternative (spec 5.4 rules R1 and R2, P0-5). Needs the seeded target.
+"""Rule-based safer alternative (spec 5.4 rules R1 and R2). Needs the seeded target.
 
 Expected numbers come from the seed (EXPECTED.json) and the formula, never typed in.
 """
@@ -40,7 +40,7 @@ def test_r1_sql_keeps_the_earliest_row_per_key_and_protects_rows_with_children()
 
 def test_r1_offers_the_dedupe_for_the_frozen_delete(pg_target: None, seeded_app: sqlite3.Connection,
                                                     expected: dict[str, Any]) -> None:
-    """T4b "Done when": only the duplicates, nothing linked, low score, review, origin helios_rule."""
+    """Only the duplicates, nothing linked, low score, review, origin helios_rule."""
     frozen = frozen_delete(seeded_app)
     bundle = ProposalBundle.model_validate(alternative(seeded_app, frozen["proposal_id"]))
     p, rep = bundle.proposal, bundle.report

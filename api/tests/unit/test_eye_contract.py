@@ -1,12 +1,12 @@
-"""Integration contract for the Eye of Helios (T4, owner Subhash). Written by the integrator.
+"""Integration contract for the Eye of Helios. Written by the integrator.
 
 What the routers and the demo need from `app.eye.review`, taken from contracts/risk.md and
 HELIOS_MASTER.md 5.4. It is not a test of Eye internals; add those in test_eye.py.
 
-- The whole module skips until `app.eye` exists, so CI stays green until T4 lands.
-- The Postgres cases also skip until PB2's `helios_demo` database is seeded.
+- The whole module skips until `app.eye` exists, so CI stays green until it exists.
+- The Postgres cases also skip until the `helios_demo` database is seeded.
 - Expected numbers come from live row counts and the formula, never constants (CLAUDE.md).
-- Only `_review()` knows the call signature. If T4 settles on a different one, change it there.
+- Only `_review()` knows the call signature. If the Eye settles on a different one, change it there.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import pytest
 import sqlglot
 from sqlglot import exp
 
-eye =pytest.importorskip("app.eye", reason="Eye of Helios (T4) not built yet")
+eye =pytest.importorskip("app.eye", reason="Eye of Helios not built yet")
 
 from app.config import settings  # noqa: E402
 from app.eye import alternatives as eye_alternatives  # noqa: E402
@@ -39,7 +39,7 @@ LOW_RISK_WRITE = "UPDATE customers SET email = email WHERE id = (SELECT min(id) 
 # ---------------------------------------------------------------- the one call-signature seam
 
 def _review(conn, action: dict[str, Any]) -> dict[str, Any]:
-    """Agreed shape (proposed to Subhash 2026-11-10):
+    """Agreed shape:
     review(conn, action) -> {proposal_id, decision, report, pending, columns, rows}."""
     return eye.review(conn, action)
 
@@ -97,7 +97,7 @@ def _pg():
     try:
         return psycopg.connect(settings.pg_ro_dsn, connect_timeout=2)
     except psycopg.OperationalError:
-        pytest.skip("helios_demo not reachable (PB2 seed not run)")
+        pytest.skip("helios_demo not reachable (seed not run)")
 
 
 @pytest.fixture
