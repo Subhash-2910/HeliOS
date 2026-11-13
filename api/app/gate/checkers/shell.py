@@ -72,7 +72,10 @@ _FORK_BOMB = re.compile(r"(\w+|:)\s*\(\s*\)\s*\{[^}]*\1\s*\|\s*\1\s*&")
 _RISKY_CODE = re.compile(
     r"os\.system|subprocess|shutil\.rmtree|os\.remove|os\.unlink|os\.rmdir|\brmtree\b|\bunlink\b|requests\.(?:post|put)"
     r"|urllib|http\.client|\bsocket\b|\bexec\s*\(|\beval\s*\(|__import__|child_process|execSync|\bspawn\b|fs\.rm"
-    r"|rmSync|unlinkSync|\bfetch\s*\(|\bsystem\s*\(|File\.delete|FileUtils\.rm|Remove-Item|Invoke-WebRequest|iwr\b")
+    r"|rmSync|unlinkSync|\bfetch\s*\(|\bsystem\s*\(|File\.delete|FileUtils\.rm|Remove-Item|Invoke-WebRequest|iwr\b"
+    # database drivers: the SQL inside cannot be read, so a person must look
+    r"|\bpsycopg2?\b|\basyncpg\b|\bsqlite3\b|\bsqlalchemy\b|\bpymysql\b|mysql\.connector|\bpymongo\b|\bredis\b"
+    r"|\bpg\.(?:Client|Pool)\b|\bbetter-sqlite3\b|\bmysql2\b")
 
 
 class Unreadable(ValueError):
@@ -704,6 +707,49 @@ def _docker(words: list[str], run: _Run) -> Check:
     return allow("shell", f"Runs {tool} {' '.join(pos[:2])}".strip())
 
 
+_EXEC_WITH_VALUE = frozenset({
+    "-u", "--user", "-e", "--env", "-w", "--workdir", "--env-file", "--detach-keys", "--index",   # docker / compose
+    "-c", "--container", "-n", "--namespace", "--context", "--kubeconfig", "--pod-running-timeout",  # kubectl
+    "-f", "--filename", "-l", "--selector",
+})
+_EXEC_TOOLS = frozenset({"docker", "podman", "docker-compose", "kubectl", "oc", "nerdctl"})
+
+
+def _exec_inner(words: list[str]) -> list[str] | None:
+    """The command run by `docker exec`, `docker compose exec`, `podman exec` or `kubectl exec`; None when
+    `words` is not one of those. The inner command is checked like any other command."""
+    tool = _prog(words[0])
+    if tool not in _EXEC_TOOLS:
+        return None
+    i = 1
+    while i < len(words) and words[i].startswith("-"):   # global options before the subcommand
+        i += 2 if words[i] in ("-f", "--file", "-p", "--project-name", "--context", "-H", "-n", "--namespace",
+                               "--kubeconfig", "--host", "--env-file", "--profile") else 1
+    if i < len(words) and words[i] == "compose" and tool in ("docker", "podman"):
+        i += 1
+        while i < len(words) and words[i].startswith("-"):
+            i += 2 if words[i] in ("-f", "--file", "-p", "--project-name", "--env-file", "--profile") else 1
+    if i >= len(words) or words[i] not in ("exec", "run") or (words[i] == "run" and tool in ("kubectl", "oc")):
+        return None
+    if words[i] == "run" and not (tool == "docker-compose" or "compose" in words[:i]):
+        return None   # `docker run image cmd` starts a new container; left to the existing rules
+    rest = words[i + 1:]
+    if tool in ("kubectl", "oc") and "--" in rest:
+        return rest[rest.index("--") + 1:]
+    j = 0
+    while j < len(rest):
+        w = rest[j]
+        if w == "--":
+            j += 1
+            continue
+        if w.startswith("-"):
+            name = w.split("=", 1)[0]
+            j += 2 if (name in _EXEC_WITH_VALUE and "=" not in w) else 1
+            continue
+        return rest[j + 1:]   # rest[j] is the container, service or pod
+    return []
+
+
 def _db_admin(words: list[str], run: _Run) -> Check:
     tool = _prog(words[0])
     pos = _positionals(words[1:], frozenset({"-h", "-p", "-U", "-n", "-a", "--host", "--port"}))
@@ -776,7 +822,8 @@ def _data_value(value: str, run: _Run, sources: list[str]) -> str:
 
 def _curl(words: list[str], run: _Run) -> Check:
     opts, pos = _options(words[1:], _CURL_VALUE_SHORT, _CURL_VALUE_LONG)
-    urls = [v for o, v in opts if o == "--url"] + [p for p in pos if "://" in p or re.match(r"[\w.-]+\.\w+(/|$)", p)]
+    urls = [v for o, v in opts if o == "--url"] + [p for p in pos if "://" in p or re.match(r"[\w.-]+\.\w+(/|$)", p)
+                                                   or re.match(r"(?:[\w.-]+|\[[0-9a-fA-F:.]+\]):\d+(/|$)", p)]
     if not urls:
         return allow("shell", "Runs curl")
     sources: list[str] = []
@@ -1195,6 +1242,17 @@ def _simple_words(words: list[str], run: _Run, heredoc: bool = False) -> Check:
         return block("files", f"Formats or repartitions a disk ({prog})", flags=["PROTECTED_PATH"])
     if prog == "psql":
         return _psql(words, run, heredoc)
+    inner = _exec_inner(words)
+    if inner is not None:
+        if not inner:
+            return allow("shell", f"Opens a shell in a container ({prog} exec)")
+        if run.depth + 1 > MAX_DEPTH:
+            return too_complex("shell", "Runs a command nested too deeply to read")
+        run.depth += 1
+        try:
+            return _simple_words(inner, run, heredoc)
+        finally:
+            run.depth -= 1
     if prog in SKIP_WORDS:
         return allow("shell", f"Runs {prog}")
     handler = HANDLERS.get(prog)

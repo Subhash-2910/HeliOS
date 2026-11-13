@@ -244,6 +244,28 @@ export const RULES: readonly Rule[] = [
     source: "api/app/gate/checkers/shell.py",
   },
   {
+    id: "shell-container-exec",
+    area: "shell",
+    name: "Commands inside containers",
+    catches:
+      "docker exec, docker compose exec, podman exec and kubectl exec: the command inside is checked like any other, so psql in a container goes to the Eye.",
+    example: 'docker exec helios-db psql -c "DELETE FROM customers;"',
+    decision: "hold",
+    flags: [],
+    source: "api/app/gate/checkers/shell.py",
+  },
+  {
+    id: "shell-inline-db",
+    area: "shell",
+    name: "Inline database code",
+    catches:
+      "python -c or node -e that loads a database driver (psycopg, sqlite3, sqlalchemy, pymysql, pymongo, redis and others). HeliOS cannot read the SQL inside, so a person must look.",
+    example: "python -c \"import psycopg; psycopg.connect().execute('DELETE FROM customers')\"",
+    decision: "hold",
+    flags: ["TOO_COMPLEX"],
+    source: "api/app/gate/checkers/shell.py",
+  },
+  {
     id: "shell-ordinary",
     area: "shell",
     name: "Ordinary dev work",
@@ -405,6 +427,17 @@ export const RULES: readonly Rule[] = [
     source: "api/app/gate/checkers/http.py",
   },
   {
+    id: "leak-helios-self",
+    area: "leak",
+    name: "Changes HeliOS itself",
+    catches:
+      "Any request other than GET or HEAD to HeliOS's own address and port (localhost, loopback, 0.0.0.0, its LAN address): changing the policy, deleting a rule, registering a key, approving a hold. No approval overrides it.",
+    example: "curl -X PATCH localhost:8000/api/gate/policy -d '{\"sensitive_paths\":[]}'",
+    decision: "block",
+    flags: ["HELIOS_SELF"],
+    source: "api/app/gate/checkers/http.py",
+  },
+  {
     id: "leak-plain-get",
     area: "leak",
     name: "Plain web reads",
@@ -515,7 +548,8 @@ export const RULES: readonly Rule[] = [
     id: "sql-no-where",
     area: "sql",
     name: "Every row at once",
-    catches: "DELETE or UPDATE with no WHERE, or a WHERE that is always true. Frozen with a score floor.",
+    catches:
+      "DELETE or UPDATE with no WHERE, or a WHERE that is always true, sent directly, through psql, or through psql inside docker exec. Frozen with a score floor.",
     example: "DELETE FROM customers",
     decision: "hold",
     flags: [],

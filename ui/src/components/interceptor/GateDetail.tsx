@@ -43,6 +43,7 @@ export const FLAG_TEXT: Record<GateIndicator, string> = {
   SENSITIVE_READ: "Reads sensitive data",
   UNTRUSTED_READ: "Reads untrusted content",
   CUSTOM_RULE: "Matches a rule your team added",
+  HELIOS_SELF: "Tries to change HeliOS itself",
 };
 
 /** Labels for the counts the API sends; any other key is shown under its own name. */
