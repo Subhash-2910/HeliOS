@@ -1,7 +1,7 @@
 import { Robot, UsersThree } from "@phosphor-icons/react";
 import type { AgentSummary, GateAction } from "@contracts/schemas";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { EmptyState } from "@/components/EmptyState";
 import { Pane, TwoPane } from "@/components/shell/TwoPane";
 import { Tag, type TagTone } from "@/components/Tag";
@@ -101,12 +101,11 @@ function Actions({ sessionRef }: { sessionRef: string }) {
 
 /**
  * Agents: every agent HeliOS is watching, what it has read, and what was
- * allowed, held or blocked. The built-in HeliOS agent opens the Agent screen.
+ * allowed, held or blocked.
  */
 export function Agents() {
   const agents = useAgentsStore((s) => s.agents);
   const loaded = useAgentsStore((s) => s.loaded);
-  const navigate = useNavigate();
   const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
@@ -119,10 +118,6 @@ export function Agents() {
   const left = (
     <Pane title="Connected agents" meta={loaded ? formatNumber(external.length) : undefined}>
       <div className="flex flex-col gap-2 p-3">
-        <button type="button" className={rowClass(false)} onClick={() => navigate("/agent")}>
-          <span className="font-display text-base font-medium text-text">HeliOS agent</span>
-          <span className="ml-2 text-xs text-text-dim">{KIND_LABEL.helios}. Opens the Agent screen.</span>
-        </button>
         {external.map((a) => (
           <button
             key={a.session_ref}

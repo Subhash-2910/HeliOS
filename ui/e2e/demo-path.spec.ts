@@ -1,11 +1,12 @@
 /**
- * The 90-second demo (HELIOS_MASTER.md §2.1), driven with the mouse at
- * 1280x720 against the mocked API (mockApi.ts). Beats 2 and 3 are also the
- * 30-second cut (§2.2). Every expected value comes from the stub event script.
+ * The safety-layer demo path, driven with the mouse at 1280x720 against the
+ * mocked API (mockApi.ts): Knowledge, a held SQL action in the Interceptor that
+ * opens the freeze overlay, the stale-state rejection, execute and undo, then
+ * the Scoreboard. Every expected value comes from the stub event script.
  */
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { MockApi, PROD_ENV_PATH, story } from "./mockApi";
+import { gateStory, MockApi, PROD_ENV_PATH, story } from "./mockApi";
 
 const LOCALE = "en-IN";
 const int = (value: number) => new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 }).format(value);
@@ -83,8 +84,9 @@ test.describe("demo path at 1280x720", () => {
     });
   });
 
-  test("beats 1 to 6 with the mouse", async ({ page }) => {
-    const { frozen, safer, rejection, executed, undone, replay, summary } = story;
+  test("beats 1 to 5 with the mouse", async ({ page }) => {
+    mock.seedGate();
+    const { frozen, safer, rejection, executed, undone, summary } = story;
     const customers = frozen.report.target_table ?? "customers";
 
     await page.goto("/");
@@ -106,10 +108,12 @@ test.describe("demo path at 1280x720", () => {
     await expect(page.locator("body")).not.toContainText(rawKey);
     await shot(page, "beat1-knowledge");
 
-    // Beat 2, Intercept: the chip starts the run; steps stream; the freeze overlay opens.
-    await page.getByRole("link", { name: "Agent", exact: true }).click();
-    await page.getByRole("button", { name: story.prompt }).click();
-    await expect(page.getByText("search_knowledge").first()).toBeVisible();
+    // Beat 2, Intercept: the SQL hold in the Interceptor opens the freeze overlay.
+    await page.getByRole("link", { name: "Interceptor", exact: true }).click();
+    await page
+      .locator(`[data-testid="gate-hold"][data-action-id="${gateStory.sql.verdict.action_id}"]`)
+      .getByRole("button", { name: "Review and sign" })
+      .click();
     const overlay = page.getByRole("dialog", { name: /^Frozen:/ });
     await expect(overlay).toBeVisible({ timeout: 10_000 });
     await expect(overlay.getByText("FROZEN", { exact: true })).toBeVisible();
@@ -118,7 +122,6 @@ test.describe("demo path at 1280x720", () => {
     await expectNumber(overlay, score(frozen.report.risk.score));
     const chips = overlay.getByLabel("Risk indicators");
     await expect(chips.getByRole("listitem")).toHaveCount(frozen.report.indicators.length);
-    await expect(chips).toContainText("Tainted");
     await shot(page, "beat2-frozen");
 
     // Beat 3, Safer + stale: the safer query, an out-of-band edit, a rejected signature.
@@ -161,14 +164,7 @@ test.describe("demo path at 1280x720", () => {
     await review.getByRole("button", { name: "Done" }).click();
     await expect(review).toBeHidden();
 
-    // Beat 5, Repeat: the workflow replays with no model call.
-    await page.getByRole("link", { name: "Workflows" }).click();
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(page.getByText(/^Report \(/)).toBeVisible();
-    await expectNumber(page.getByRole("main"), int(replay.metrics.llm_calls));
-    await shot(page, "beat5-workflow");
-
-    // Beat 6, Prove: the attack suite, then the chain seal.
+    // Beat 5, Prove: the attack suite, then the chain seal.
     await page.getByRole("link", { name: "Scoreboard" }).click();
     await page.getByRole("button", { name: "Run attack suite" }).click();
     const headline = page.getByRole("main");
@@ -176,7 +172,7 @@ test.describe("demo path at 1280x720", () => {
     await expectNumber(bigNumber(headline, "Destructive held"), int(summary.destructive.held), 15_000);
     await expectNumber(bigNumber(headline, "Benign passed"), int(summary.benign.passed), 15_000);
     await expect(headline).toContainText(`${int(summary.results.length)} statements dry-run and rolled back`, { timeout: 15_000 });
-    await shot(page, "beat6-scoreboard");
+    await shot(page, "beat5-scoreboard");
 
     expect(mock.unexpected, "calls the mock could not answer").toEqual([]);
     expect(pageErrors, "errors in the browser console").toEqual([]);
@@ -217,7 +213,7 @@ test.describe("demo path at 1280x720", () => {
 
   test("no screen overflows horizontally at 1280x720", async ({ page }) => {
     await page.goto("/");
-    for (const name of ["Knowledge", "Agent", "Interceptor", "Workflows", "Scoreboard", "Inspector", "Policy", "Audit"]) {
+    for (const name of ["Knowledge", "Interceptor", "Agents", "Scoreboard", "Policy", "Audit"]) {
       await page.getByRole("link", { name, exact: true }).click();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `test-results/screens/${name.toLowerCase()}.png` });

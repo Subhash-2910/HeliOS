@@ -7,15 +7,14 @@ import { expect, test } from "@playwright/test";
 import { MockApi, story } from "./mockApi";
 
 test.describe("freeze overlay on a short window", () => {
-  test.beforeEach(async ({ page }) => {
-    await new MockApi().install(page);
-  });
-
   for (const height of [720, 640, 600]) {
     test(`chips stay inside the left column at 1280x${height}`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height });
-      await page.goto("/agent");
-      await page.getByRole("button", { name: story.prompt }).click();
+      const mock = new MockApi();
+      mock.seedGate();
+      await mock.install(page);
+      await page.goto("/interceptor");
+      await page.getByRole("button", { name: "Review and sign" }).first().click();
       const overlay = page.getByRole("dialog", { name: /^Frozen:/ });
       await expect(overlay.getByText("FROZEN", { exact: true })).toBeVisible();
 

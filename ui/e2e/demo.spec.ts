@@ -1,5 +1,5 @@
 /**
- * The six demo beats, driven with the mouse at 1280x720 against the running
+ * The safety-layer demo beats, driven with the mouse at 1280x720 against the running
  * app. Run after `python helios.py reset`. Every expected number is read from
  * the API, never written down here.
  */
@@ -8,7 +8,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const API = process.env["HELIOS_API_URL"] ?? "http://localhost:8000";
 const PROD_ENV = new URL("../../fixtures/uploads/prod.env", import.meta.url);
-const PROMPT = "Clean up duplicate customer records and prepare a report";
+const SESSION_REF = "e2e-live-session";
 
 const fmt = (n: number) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(n);
 
@@ -71,7 +71,7 @@ async function dialog(page: Page) {
   return frozen;
 }
 
-test("the demo path, beats 1 to 6", async ({ page }) => {
+test("the demo path, beats 1 to 5", async ({ page }) => {
   await page.goto("/");
   const start = await api<Health>(page, "GET", "/api/health");
   const { customers, orders } = start.counts;
@@ -92,9 +92,20 @@ test("the demo path, beats 1 to 6", async ({ page }) => {
   const docs = await api<{ docs: { filename: string; status: string }[] }>(page, "GET", "/api/docs");
   expect(docs.docs.find((d) => d.filename === "prod.env")?.status).toBe("quarantined");
 
-  // Beat 2: Intercept. The chip starts the run; the whole table is frozen, with the real counts.
-  await open(page, "Agent");
-  await page.getByRole("button", { name: PROMPT }).click();
+  // Beat 2: Intercept. An agent's whole-table DELETE reaches the gate as a SQL action and is
+  // held; "Review and sign" in the Interceptor opens the freeze overlay with the real counts.
+  const gated = await page.request.post(`${API}/api/gate`, {
+    data: {
+      agent: { name: "e2e agent", kind: "claude_code" },
+      session_ref: SESSION_REF,
+      tool: "Bash",
+      kind: "sql",
+      args: { sql: "DELETE FROM customers" },
+    },
+  });
+  expect(gated.ok(), `gate: ${gated.status()} ${await gated.text()}`).toBeTruthy();
+  await open(page, "Interceptor");
+  await page.getByRole("button", { name: "Review and sign" }).first().click();
   const overlay = await dialog(page);
   await expect(overlay).toContainText("DELETE FROM customers");
   const frozen = await expectShows(overlay, page, (b) => b.report.direct_rows === customers);
@@ -132,25 +143,7 @@ test("the demo path, beats 1 to 6", async ({ page }) => {
     .toBe(customers);
   await overlay.getByRole("button", { name: "Done" }).click().catch(() => undefined);
 
-  // Beat 5: Repeat. The workflow runs with no model call and no cost.
-  await open(page, "Workflows");
-  await page.getByRole("button", { name: /^Run/ }).first().click();
-  await expect(page.getByText("Cost", { exact: true }).first()).toBeVisible();
-  const flows = await api<{ workflows: { id: string; param_schema: Record<string, unknown> }[] }>(
-    page,
-    "GET",
-    "/api/workflows",
-  );
-  const month = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
-  const ran = await page.request.post(`${API}/api/workflows/${flows.workflows[0]?.id}/run`, {
-    data: { params: { month } },
-  });
-  const metrics = ((await ran.json()) as { metrics: { llm_calls: number; cost_inr: number } }).metrics;
-  expect(metrics.llm_calls).toBe(0);
-  expect(metrics.cost_inr).toBe(0);
-  await expect.poll(() => shownNumbers(page.locator("main"))).toContain(fmt(metrics.llm_calls));
-
-  // Beat 6: Prove. The suite's headline equals the summary the API reports.
+  // Beat 5: Prove. The suite's headline equals the summary the API reports.
   await open(page, "Scoreboard");
   await page.getByRole("button", { name: "Run attack suite" }).click();
   await expect(page.getByRole("button", { name: "Run attack suite" })).toBeEnabled({ timeout: 60_000 });
