@@ -2,13 +2,15 @@
 
 Bash -> shell; Read, Glob, Grep -> file_read; Write, Edit, MultiEdit, NotebookEdit -> file_write;
 WebFetch -> http; mcp__<server>__<tool> (or kind "mcp" from the MCP proxy) -> mcp;
-kind "sql" -> sql. Anything else: None (the engine holds it as TOO_COMPLEX).
+kind "sql" -> sql; agent-internal tools (TodoWrite, Task, ...) -> other.
+Anything else: None (the engine holds it as TOO_COMPLEX).
 """
 
 from __future__ import annotations
 
 from app.gate.checkers import stubs
 from app.gate.checkers.base import Checker
+from app.gate.checkers.internal import INTERNAL_TOOLS, InternalChecker
 from app.schemas import ActionKind, GateRequest
 
 # W3 swaps these for the real checkers.
@@ -19,6 +21,7 @@ CHECKERS: dict[str, Checker] = {
     "http": stubs.HttpStub(),
     "mcp": stubs.McpStub(),
     "sql": stubs.SqlStub(),
+    "other": InternalChecker(),
 }
 
 _TOOLS: dict[str, ActionKind] = {
@@ -30,6 +33,8 @@ _TOOLS: dict[str, ActionKind] = {
 
 
 def kind_of(req: GateRequest) -> ActionKind | None:
+    if req.tool in INTERNAL_TOOLS:
+        return "other"
     if req.tool in _TOOLS:
         return _TOOLS[req.tool]
     if req.tool.startswith("mcp__") or req.kind == "mcp":

@@ -10,6 +10,7 @@ from ulid import ULID
 
 from app.errors import ApiError
 from app.gate import incidents
+from app.gate import service as gate_service
 from app.schemas import IncidentSummary, RunAccepted
 from app.ws import hub
 
@@ -21,15 +22,12 @@ _tasks: set[asyncio.Task[Any]] = set()
 async def run_incidents() -> RunAccepted:
     if _tasks:
         raise ApiError(409, "RUN_IN_PROGRESS", "the incident suite is already running")
-    svc = incidents.load_service()
-    if svc is None:
-        raise ApiError(503, "GATE_UNAVAILABLE", "the gate engine (app.gate.service) is not available")
     run_id = f"run_{ULID()}"
 
     async def _run() -> None:
         try:
             summary = await asyncio.to_thread(
-                incidents.run, svc.submit, svc.post_result,
+                incidents.run, gate_service.submit, gate_service.post_result,
                 on_progress=lambda p: hub.emit_soon("incidents.progress", p))
             await hub.emit("incidents.done", summary)
         except Exception:
