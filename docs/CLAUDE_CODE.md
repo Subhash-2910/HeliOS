@@ -66,6 +66,7 @@ This is what it writes (paths are absolute, from the Python that ran `helios.py`
 | `block` | `deny`, with the verdict summary | Claude is told why ("Blocked by HeliOS: ...") |
 | `hold` | waits, polling `GET /api/gate/actions/{id}` every 0.5 s | |
 | → approved in the Interceptor tab | `allow` | runs |
+| → a SQL hold, approved | `deny`: "HeliOS already ran this" | HeliOS executed it on approval (with undo); the agent must not run it twice |
 | → denied, expired or blocked | `deny` | Claude is told why |
 | → no decision within 80 s | `deny`: "Held, waiting for review in HeliOS" | approve it, then ask Claude to retry: an identical call within the hold's TTL is allowed |
 | HeliOS unreachable, an error, or an unusable answer | `ask` | Claude Code shows its own prompt. **Never a silent allow.** |

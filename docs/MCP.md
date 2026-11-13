@@ -127,7 +127,7 @@ output carries a hidden instruction, a public comment tool, and a tool with a po
 | tool listing | sends every downstream tool to `POST /api/gate/tools`. `ok: false` (`POISONED_TOOL`) → hidden. `changed` → marked "[HeliOS: changed since it was approved]" |
 | a call: `allow` | runs it, then sends an output excerpt (64 KB) to `POST /api/gate/result` |
 | a call: `block` | refused with the summary; the downstream server never sees it |
-| a call: `hold` | polls `GET /api/gate/actions/{id}` until approved (runs), or denied, expired or out of time (refused) |
+| a call: `hold` | polls `GET /api/gate/actions/{id}` until approved (runs), or denied, expired or out of time (refused). An approved SQL hold is refused with "HeliOS already ran this": HeliOS executed it on approval |
 | a changed tool | runs only after a human approves a hold, even if the gate would allow it |
 | HeliOS unreachable | no tools at listing; calls are refused. Never a silent pass-through |
 

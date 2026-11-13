@@ -128,6 +128,11 @@ def _wait_for_review(base: str, v: dict[str, Any], env: Mapping[str, str]) -> di
             status = _call("GET", url, timeout=max(0.2, min(2.0, remaining))).get("status")
         except (GateUnavailable, AttributeError):
             continue  # keep waiting; the hold stands
+        if status == "approved" and v.get("proposal_id"):
+            # Approving a SQL hold makes HeliOS execute it (the executor commits it, with undo data).
+            # Letting the agent run it as well would run the same SQL twice.
+            return _decide("deny", f"Approved in HeliOS, and HeliOS already ran this: {summary}. "
+                                   "It is done; do not run it again. Undo is in the HeliOS Audit screen.")
         if status == "approved":
             return _decide("allow", f"Approved in HeliOS: {summary}")
         if status == "denied":
