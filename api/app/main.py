@@ -12,7 +12,8 @@ from app import audit as audit_log
 from app import errors
 from app.config import settings
 from app.db_app import init_db
-from app.routers import audit, dev, docs, proposals, sessions, suite, system, workflows
+from app.gate import service as gate_service
+from app.routers import audit, dev, docs, gate, proposals, sessions, suite, system, workflows
 from app.ui_static import mount_ui
 from app.ws import hub
 
@@ -21,6 +22,7 @@ from app.ws import hub
 async def lifespan(app: FastAPI):
     app.state.db = init_db()
     audit_log.ensure_genesis(app.state.db)
+    gate_service.bind(app.state.db)
     hub.bind_loop()
     yield
     app.state.db.close()
@@ -37,7 +39,7 @@ errors.install(app)
 
 # Routers that exist so far. Each feature adds its own router here when it lands
 # (workflows later).
-for r in (system, docs, proposals, sessions, audit, suite, workflows):
+for r in (system, docs, proposals, sessions, audit, suite, workflows, gate):
     app.include_router(r.router)
 if settings.dev:
     app.include_router(dev.router)
