@@ -666,7 +666,7 @@ Never cut: the freeze screen, the safer query, the signed approval, undo, the Su
 
 ---
 
-## 11. Lessons from the first build
+## 11. Known pitfalls
 
 | What happened | Do this instead |
 |---|---|
