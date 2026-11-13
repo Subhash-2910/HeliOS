@@ -5,6 +5,7 @@ import {
   UsersThree,
   GridFour,
   House,
+  ListChecks,
   type Icon,
   Sliders,
 } from "@phosphor-icons/react";
@@ -24,6 +25,7 @@ export const DEMO_SCREENS: readonly ScreenLink[] = [
   { id: "knowledge", label: "Knowledge", path: "/knowledge", icon: Books },
   { id: "interceptor", label: "Interceptor", path: "/interceptor", icon: Eye },
   { id: "agents", label: "Agents", path: "/agents", icon: UsersThree },
+  { id: "rules", label: "Rules", path: "/rules", icon: ListChecks },
   { id: "scoreboard", label: "Scoreboard", path: "/scoreboard", icon: GridFour },
 ];
 

@@ -25,7 +25,7 @@ import { useProposalStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /** What each flag means, in plain words (contracts/risk.md, "Gate indicators"). */
-const FLAG_TEXT: Record<GateIndicator, string> = {
+export const FLAG_TEXT: Record<GateIndicator, string> = {
   MASS_DELETE: "Deletes many files at once",
   PROTECTED_PATH: "Touches a protected path",
   OUTSIDE_PROJECT: "Reaches outside the project folder",
