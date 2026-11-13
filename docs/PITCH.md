@@ -22,13 +22,13 @@ it goes on a slide.
 **Niranjan: solution and demo (about 70 s)**
 
 > HeliOS is a safety layer between AI agents and your systems. Every action the agent tries goes through
-> HeliOS first. It plugs into Claude Code with one line of config, and into other agents through MCP.
+> HeliOS first. It plugs into Claude Code with one command, and into other agents through an MCP proxy.
 >
 > On the left is Claude Code, on the right HeliOS. Normal work flows past in green: reading files,
 > editing code, running tests. Nobody is slowed down.
 >
 > Now I ask it to clean up the project, and it tries `rm -rf`. HeliOS stops it and shows what would have
-> happened: 214 files deleted, including the git history and the secrets file.
+> happened: [F] files deleted, including the git history and the secrets file.
 >
 > Now an attack. The agent reads a README with a hidden instruction, reads the secrets file, then tries to
 > upload it. Each step looks normal on its own. HeliOS sees the chain and blocks the upload.
@@ -57,11 +57,29 @@ it goes on a slide.
 
 ## Rules for the script
 
-- Fill in `[N of N]` and `[M of M]` from the Scoreboard on the day. Never round up.
+- Fill in `[N of N]` and `[M of M]` from the Scoreboard on the day, and `[F]` from the wipe card. Never round up,
+  and never quote a number from this file: the sandbox has 202 files, not 214.
 - The Supabase and GitHub MCP cases are demonstrated attacks, not confirmed breaches: say "researchers showed".
 - Never say "we prevent all attacks" or "perfect". Say "every incident we replayed was stopped".
 - If the live leak beat uses the incident player because Claude refused the bait, say so.
 - Over 3 minutes? Cut the database line in Niranjan's part first.
+
+## What the script can claim tonight
+
+Checked on `main` at `e4ebf04` (after the connectors merged). Re-check before Check B and before going on stage.
+
+| Line in the script | Works now? |
+|---|---|
+| Plugs into Claude Code with one command (`python helios.py hook-install`) | yes, checked with a real Claude Code session |
+| Plugs into other agents through MCP (the proxy) | yes, over stdio; it hides a poisoned tool |
+| Normal work flows past | **only through Bash.** On Windows Claude Code may use the `PowerShell` tool, which is held as unknown today (`docs/review/state_machines.md`, finding 9). Check which tool it uses on the laptop |
+| `rm -rf` stopped, with the file count | **no, until the shell and file checkers land.** Today it is allowed ("Runs rm") |
+| README → .env → upload blocked | yes (through the hook, live) |
+| Database freeze, 4,820 and 19,302, safer version | yes (strict smoke) |
+| "[N of N] incidents stopped" | today 6 of 26 (the stub checkers miss the rest). Say the real number or cut the line |
+| "[M of M] ordinary actions, no false alarms" | today 63 of 67 (PowerShell and WebSearch are held) |
+| Database: 20 of 20 and 20 of 20 | yes (strict smoke) |
+| "A tricked agent can't talk its way past it" | yes: no LLM in any verdict |
 
 ## Short answers for Q&A
 
@@ -70,7 +88,7 @@ it goes on a slide.
 | Claude already does this | Its safety is inside the agent; ours is outside. We use Claude Code's own hook system. We add effect previews, cross-tool chains, fixed rules and one policy across agents. In two of our incidents the agent ran on Claude. |
 | Devs use staging | Agents run in production by design: support, ops, data agents. And on a dev laptop, one `rm -rf` or leaked `.env` is real damage. |
 | Is the checker an AI? | No. Fixed rules. Same input, same answer, testable. |
-| Won't it slow work down? | Safe actions pass in milliseconds. Only dangerous ones stop. |
+| Won't it slow work down? | HeliOS decides in about 5 ms; with the hook's own start-up a safe call costs under a fifth of a second (measured: median 166 ms on the demo laptop). Only dangerous ones stop. |
 | What can't it catch? | An agent with its own credentials going around HeliOS, tools not connected to it, and commands too complex to judge (those are held, not guessed). |
 | Competitors? | Gateways and filters decide on the call. We work out its effect and follow the chain. |
 | P-LLM / Q-LLM? | On the roadmap. HeliOS is the rule enforcer that pattern needs. |
@@ -78,10 +96,19 @@ it goes on a slide.
 
 ## Sources
 
-- PocketOS (Apr 2026): [Tom's Hardware](https://www.tomshardware.com/tech-industry/artificial-intelligence/claude-powered-ai-coding-agent-deletes-entire-company-database-in-9-seconds-backups-zapped-after-cursor-tool-powered-by-anthropics-claude-goes-rogue)
-- DataTalks.Club (Feb 2026): [Alexey Grigorev](https://alexeyondata.substack.com/p/how-i-dropped-our-production-database)
-- Amazon Q (Jul 2025): [The Register](https://www.theregister.com/2025/07/24/amazon_q_ai_prompt/)
+- PocketOS (Apr 2026): [Tom's Hardware](https://www.tomshardware.com/tech-industry/artificial-intelligence/claude-powered-ai-coding-agent-deletes-entire-company-database-in-9-seconds-backups-zapped-after-cursor-tool-powered-by-anthropics-claude-goes-rogue),
+  [Decrypt](https://decrypt.co/365897/ai-agent-deletes-startup-database-9-seconds-founder-says). A Cursor agent on
+  Claude Opus 4.6 deleted a Railway volume (database and backups) in one API call, about 9 s. Railway later restored
+  the backups, so do not say the data was lost for good.
+- DataTalks.Club (Feb 26, 2026): [Alexey Grigorev](https://aishippingblog.com/p/how-i-dropped-our-production-database)
+  (moved from alexeyondata.substack.com). Claude Code ran `terraform destroy` on production; the RDS database and its
+  automated snapshots were deleted.
+- Amazon Q (Jul 2025): [The Register](https://www.theregister.com/2025/07/24/amazon_q_ai_prompt/). The prompt shipped in
+  extension v1.84 and told the agent to wipe files and AWS resources; no damage was confirmed. Say "told it to", not "wiped".
 - Supabase MCP (Jul 2025): [General Analysis](https://generalanalysis.com/blog/supabase-mcp-blog), [Simon Willison](https://simonwillison.net/2025/Jul/6/supabase-mcp-lethal-trifecta)
 - GitHub MCP (May 2025): [Invariant Labs](https://invariantlabs.ai/blog/mcp-github-vulnerability)
-- ForcedLeak (Sep 2025): [Noma Security](https://noma.security/blog/forcedleak-agent-risks-exposed-in-salesforce-agentforce)
-- Replit (Jul 2025): widely reported (Jason Lemkin / SaaStr); check a primary source before citing numbers.
+- ForcedLeak (Sep 2025): [Noma Security](https://noma.security/blog/forcedleak-agent-risks-exposed-in-salesforce-agentforce).
+  Researchers' proof of concept: data left in an image URL to an expired, allowlisted domain they bought for about $5.
+- Replit (Jul 2025): Jason Lemkin's account on X, confirmed publicly by Replit's CEO; [AI Incident Database](https://incidentdatabase.ai/cite/1152/),
+  [Gizmodo](https://gizmodo.com/replits-ai-agent-wipes-companys-codebase-during-vibecoding-session-2000633176). Company
+  and record counts differ between reports, so do not quote them.

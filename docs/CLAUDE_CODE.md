@@ -4,7 +4,7 @@ HeliOS checks every Claude Code tool call (shell, files, web, MCP) before it run
 Claude Code hooks that call `api/app/connectors/claude_hook.py`:
 
 - **PreToolUse** sends the call to `POST /api/gate` and answers with Claude Code's permission decision.
-- **PostToolUse** sends an excerpt of the output to `POST /api/gate/result`, so the session's labels
+- **PostToolUse** sends the output to `POST /api/gate/result`, so the session's labels
   (read untrusted content, read secrets) are up to date for the next call.
 
 The hook is a single standard-library script. It does not need the API's virtualenv.
@@ -74,8 +74,10 @@ The hook always prints one JSON object and exits 0. In Claude Code a non-zero ex
 the call through, so the script catches every error and answers `ask`. If even that fails, it
 exits 2, which blocks the call.
 
-PostToolUse never blocks and prints nothing. Claude Code stops PostToolUse hooks after 10 s, so the
-hook gives the result request 3 s.
+PostToolUse never blocks and prints nothing. It sends the whole output as overlapping 64 KB excerpts
+(1 KB overlap, up to 16; past that, the first 15 and the last), so a hidden instruction past the first
+64 KB is still scanned. Claude Code stops PostToolUse hooks after 10 s, so the hook gives all of its
+result requests 3 s together, retrying each failed one once.
 
 ### Tool kinds the hook sends
 

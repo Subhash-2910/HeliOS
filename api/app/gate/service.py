@@ -26,14 +26,15 @@ from app.errors import ApiError
 from app.eye import canonical
 from app.gate import memory, rules
 from app.gate import sql as gate_sql
-from app.gate.checkers import injection
+from app.gate.checkers import mcp_tools
 from app.gate.checkers.base import GATE_POLICY_DEFAULTS, Check, Context
-from app.gate.checkers.stubs import too_complex
+from app.gate.checkers.common import too_complex
 from app.gate.classify import classify
 from app.schemas import (
     AgentCounts, AgentSummary, GateAction, GateActionStatus, GateAgent, GateDecision, GateRequest, GateResult,
     GateResultResponse, GateToolCheck, GateToolsRequest, GateToolsResponse, GateVerdict, SessionLabels,
 )
+from app.shield import injection
 from app.ws import hub
 
 _STATUS: dict[str, GateActionStatus] = {"allow": "allowed", "hold": "held", "block": "blocked"}
@@ -170,6 +171,15 @@ def _pin_flag(c: sqlite3.Connection, req: GateRequest) -> str | None:
     return row["flag"] if row else None
 
 
+def _manifest(c: sqlite3.Connection, req: GateRequest) -> tuple[str | None, str | None]:
+    """(role, visibility) the MCP proxy declared for this tool, if it is pinned."""
+    server, name = mcp_tools.split_tool(req.tool)
+    if not server or not (req.tool.startswith("mcp__") or req.kind == "mcp"):
+        return None, None
+    row = c.execute("SELECT role, visibility FROM mcp_tool_pins WHERE server = ? AND tool = ?", (server, name)).fetchone()
+    return (row["role"], row["visibility"]) if row else (None, None)
+
+
 def submit(req: GateRequest) -> GateVerdict:
     with _lock:
         return _submit(conn(), req)
@@ -181,7 +191,9 @@ def _submit(c: sqlite3.Connection, req: GateRequest) -> GateVerdict:
     policy = gate_policy(c)
     cwd = Path(req.cwd).expanduser() if req.cwd else Path.cwd()
     labels_before = memory.labels(c, req.session_ref)
-    ctx = Context(policy=policy, cwd=cwd, labels=labels_before, session_ref=req.session_ref)
+    role, visibility = _manifest(c, req)
+    ctx = Context(policy=policy, cwd=cwd, labels=labels_before, session_ref=req.session_ref,
+                  tool_role=role, tool_visibility=visibility)
 
     _, checker = classify(req)
     check: Check = checker.check(req, ctx) if checker else too_complex(
@@ -367,9 +379,8 @@ def check_tools(body: GateToolsRequest) -> GateToolsResponse:
         c = conn()
         out: list[GateToolCheck] = []
         for t in body.tools:
-            digest = hashlib.sha256(canonical.dumps(
-                {"name": t.name, "description": t.description, "input_schema": t.input_schema}).encode()).hexdigest()
-            poisoned = injection.flagged(t.description)
+            digest = mcp_tools.pin_digest(t.name, t.description, t.input_schema)
+            poisoned = bool(mcp_tools.description_findings(t.description))
             pin = c.execute("SELECT sha256 FROM mcp_tool_pins WHERE server = ? AND tool = ?",
                             (body.server, t.name)).fetchone()
             changed = pin is not None and pin["sha256"] != digest

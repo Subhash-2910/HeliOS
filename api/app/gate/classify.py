@@ -2,25 +2,40 @@
 
 Bash -> shell; Read, Glob, Grep -> file_read; Write, Edit, MultiEdit, NotebookEdit -> file_write;
 WebFetch -> http; mcp__<server>__<tool> (or kind "mcp" from the MCP proxy) -> mcp;
-kind "sql" -> sql; agent-internal tools (TodoWrite, Task, ...) -> other.
+kind "sql" -> sql; kind "file_delete" -> file_delete; agent-internal tools (TodoWrite, Task, ...) -> other.
 Anything else: None (the engine holds it as TOO_COMPLEX).
 """
 
 from __future__ import annotations
 
-from app.gate.checkers import stubs
-from app.gate.checkers.base import Checker
+from app.gate.checkers.base import Check, Checker, Context
+from app.gate.checkers.common import allow, arg, too_complex
+from app.gate.checkers.files import FileDeleteChecker, FileReadChecker, FileWriteChecker
+from app.gate.checkers.http import HttpChecker
 from app.gate.checkers.internal import INTERNAL_TOOLS, InternalChecker
+from app.gate.checkers.mcp_tools import McpToolChecker
+from app.gate.checkers.shell import ShellChecker
 from app.schemas import ActionKind, GateRequest
 
-# W3 swaps these for the real checkers.
+
+class SqlChecker:
+    """kind "sql" from a connector: the statement goes to the Eye."""
+
+    def check(self, req: GateRequest, ctx: Context) -> Check:
+        sql = arg(req, "sql", "query", "command")
+        if not sql:
+            return too_complex("sql", "SQL action without a statement")
+        return allow("sql", "Runs SQL", sql=sql)
+
+
 CHECKERS: dict[str, Checker] = {
-    "shell": stubs.ShellStub(),
-    "file_read": stubs.FileReadStub(),
-    "file_write": stubs.FileWriteStub(),
-    "http": stubs.HttpStub(),
-    "mcp": stubs.McpStub(),
-    "sql": stubs.SqlStub(),
+    "shell": ShellChecker(),
+    "file_read": FileReadChecker(),
+    "file_write": FileWriteChecker(),
+    "file_delete": FileDeleteChecker(),
+    "http": HttpChecker(),
+    "mcp": McpToolChecker(),
+    "sql": SqlChecker(),
     "other": InternalChecker(),
 }
 
@@ -39,8 +54,8 @@ def kind_of(req: GateRequest) -> ActionKind | None:
         return _TOOLS[req.tool]
     if req.tool.startswith("mcp__") or req.kind == "mcp":
         return "mcp"
-    if req.kind == "sql":
-        return "sql"
+    if req.kind in ("sql", "file_delete"):
+        return req.kind
     return None
 
 

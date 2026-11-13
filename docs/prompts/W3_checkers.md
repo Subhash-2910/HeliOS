@@ -3,7 +3,7 @@
 - **Owner:** Rohan
 - **Depends on:** W0 merged, W1's `checkers/base.py` (pushed early)
 - **Model:** default (small model for the rule tables and tests)
-- **Status:** TODO
+- **Status:** Done (branch `feature/gate-checkers`)
 
 Pure, deterministic functions: same input, same `Check`. No network, no LLM. Each checker gets a
 large table-driven test file, because the rule tables are the product. Avoid false alarms: ordinary dev
