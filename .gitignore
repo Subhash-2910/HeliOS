@@ -2,6 +2,7 @@
 data/
 *.sqlite-wal
 *.sqlite-shm
+seed/app_seed.sqlite
 
 # env / secrets
 .env
