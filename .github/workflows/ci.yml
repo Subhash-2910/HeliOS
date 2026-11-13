@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API tests (unit + demo smoke on Postgres)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --locked
+      # From H4 on (seed_demo.py on main); skipped until then (docs/ARCHITECTURE.md section 9).
+      - name: Start Postgres and seed the demo database
+        if: hashFiles('seed/seed_demo.py') != ''
+        working-directory: .
+        run: |
+          docker compose up -d --wait db
+          cd api && uv run python ../seed/seed_demo.py
+      - name: Unit tests
+        run: uv run pytest tests/unit -q
+      - name: Demo-path smoke (real modules, real Postgres; relaxed mode, see the test's docstring)
+        if: hashFiles('api/tests/e2e/**') != ''
+        run: uv run pytest tests/e2e -q
+        env:
+          HELIOS_SMOKE_STUB: "1"
+      - name: Guard - agent never reaches the executor
+        working-directory: .
+        run: |
+          paths=$(ls -d api/app/agent api/app/knowledge api/app/chariot api/app/mcp_bridge.py 2>/dev/null || true)
+          [ -z "$paths" ] && { echo "no agent/knowledge/chariot/mcp code yet"; exit 0; }
+          if grep -rnE "app\.executor|HELIOS_PG_EXEC_DSN|helios_exec" $paths; then
+            echo "::error::agent/knowledge/chariot/mcp_bridge must not import the executor or the helios_exec DSN (CLAUDE.md)"
+            exit 1
+          fi
+
+  contracts:
+    name: Contracts type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: tsc --strict on contracts/schemas.ts
+        run: npx -y -p typescript@5.6.3 tsc --noEmit --strict --target es2022 contracts/schemas.ts
+
+  ui:
+    name: UI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+      # Every step below waits for Rohan's UI (ui/package.json) to land on main.
+      # ui/package.json has no packageManager field; lockfile v9 was written by pnpm 10.
+      - uses: pnpm/action-setup@v4
+        if: hashFiles('ui/package.json') != ''
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        if: hashFiles('ui/package.json') != ''
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - name: Install (locked)
+        if: hashFiles('ui/package.json') != ''
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        if: hashFiles('ui/package.json') != ''
+        run: pnpm typecheck
+      - name: Build
+        if: hashFiles('ui/package.json') != ''
+        run: pnpm build
+
+  runner:
+    name: helios.py sanity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m py_compile helios.py seed/seed_app.py
+      - name: usage text (exit 2 by design)
+        run: python helios.py || [ $? -eq 2 ]
