@@ -104,6 +104,13 @@ CREATE TABLE IF NOT EXISTS mcp_tool_pins (
 CREATE TABLE IF NOT EXISTS mcp_tool_flags (
   server TEXT NOT NULL, tool TEXT NOT NULL, flag TEXT NOT NULL CHECK (flag IN ('poisoned','changed')),
   PRIMARY KEY (server, tool));
+CREATE TABLE IF NOT EXISTS gate_rules (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL,
+  target TEXT NOT NULL CHECK (target IN ('command','path','domain','tool')),
+  pattern TEXT NOT NULL, decision TEXT NOT NULL CHECK (decision IN ('hold','block')),
+  reason TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+  source TEXT NOT NULL CHECK (source IN ('form','file')), created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS gate_rules_enabled ON gate_rules (enabled, created_at);
 """
 
 

@@ -24,15 +24,15 @@ from app import audit, eye
 from app.approvals import signature
 from app.errors import ApiError
 from app.eye import canonical
-from app.gate import memory, rules
+from app.gate import custom_rules, memory, rules
 from app.gate import sql as gate_sql
 from app.gate.checkers import mcp_tools
 from app.gate.checkers.base import GATE_POLICY_DEFAULTS, Check, Context
 from app.gate.checkers.common import too_complex
 from app.gate.classify import classify
 from app.schemas import (
-    AgentCounts, AgentSummary, GateAction, GateActionStatus, GateAgent, GateDecision, GateRequest, GateResult,
-    GateResultResponse, GateToolCheck, GateToolsRequest, GateToolsResponse, GateVerdict, SessionLabels,
+    AgentCounts, AgentSummary, CustomRule, CustomRuleImportRequest, GateAction, GateActionStatus, GateAgent,
+    GateDecision, GatePolicy, GateRequest, GateResult, GateResultResponse, GateToolCheck, GateToolsRequest, GateToolsResponse, GateVerdict, SessionLabels,
 )
 from app.shield import injection
 from app.ws import hub
@@ -258,6 +258,16 @@ def _submit(c: sqlite3.Connection, req: GateRequest) -> GateVerdict:
     decision, flags = rr.decision, rr.flags
     summary = rr.summary or summary
 
+    # Custom rules (the team's own globs) only make the verdict stricter; the strictest match speaks.
+    hits = custom_rules.matching(custom_rules.enabled_rules(c), req, check.egress, cwd)
+    if hits:
+        top = max(hits, key=lambda r: rules.rank(r.decision))
+        if "CUSTOM_RULE" not in flags:
+            flags = [*flags, "CUSTOM_RULE"]
+        if rules.rank(top.decision) >= rules.rank(decision):
+            summary = f"{top.reason} (your rule: {top.name})"
+        decision = rules.strictest(decision, top.decision)
+
     gate_hash = request_hash(req)
     if decision == "hold" and _approved_match(c, req.session_ref, gate_hash):
         decision, summary = "allow", summary + " (approved earlier in this session)"
@@ -448,3 +458,40 @@ def agents() -> list[AgentSummary]:
 
 def labels(session_ref: str) -> SessionLabels:
     return memory.labels(conn(), session_ref)
+
+
+# ---------------------------------------------------------------- custom rules and gate policy
+
+def list_rules() -> list[CustomRule]:
+    with _lock:
+        return custom_rules.list_rules(conn())
+
+
+def create_rule(raw: dict[str, Any]) -> CustomRule:
+    with _lock:
+        return custom_rules.create(conn(), raw)
+
+
+def set_rule_enabled(rule_id: str, enabled: bool) -> CustomRule:
+    with _lock:
+        return custom_rules.set_enabled(conn(), rule_id, enabled)
+
+
+def delete_rule(rule_id: str) -> None:
+    with _lock:
+        custom_rules.delete(conn(), rule_id)
+
+
+def import_rules(body: CustomRuleImportRequest) -> list[CustomRule]:
+    with _lock:
+        return custom_rules.import_rules(conn(), body)
+
+
+def get_policy() -> GatePolicy:
+    with _lock:
+        return custom_rules.read_policy(conn())
+
+
+def patch_policy(raw: dict[str, Any]) -> GatePolicy:
+    with _lock:
+        return custom_rules.patch_policy(conn(), raw)

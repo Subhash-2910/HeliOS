@@ -485,6 +485,7 @@ CREATE TABLE mcp_tool_pins (
   visibility TEXT CHECK (visibility IN ('public','private')),
   untrusted_output INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (server, tool));
+CREATE TABLE gate_rules (id, name, target, pattern, decision, reason, enabled, source, created_at);  -- custom rules (/api/gate/rules), DDL in api/app/db_app.py
 ```
 
 ### 4.2 Target database DDL (Postgres, `seed/target_schema.sql`)

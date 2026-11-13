@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from typing import Any
+
+from fastapi import APIRouter, Body, Query, Response
 
 from app.gate import service
 from app.schemas import (
-    AgentListResponse, GateAction, GateActionListResponse, GateActionStatus, GateRequest, GateResult,
+    AgentListResponse, CustomRule, CustomRuleImportRequest, CustomRuleImportResponse, CustomRuleListResponse,
+    CustomRulePatch, GateAction, GatePolicy, GateActionListResponse, GateActionStatus, GateRequest, GateResult,
     GateResultResponse, GateToolsRequest, GateToolsResponse, GateVerdict, SignedApproval,
 )
 
@@ -52,3 +55,42 @@ def tools(body: GateToolsRequest) -> GateToolsResponse:
 @router.get("/agents")
 def agents() -> AgentListResponse:
     return AgentListResponse(agents=service.agents())
+
+
+# Custom rules and the editable gate policy. Bodies are read raw so a bad field answers
+# 422 VALIDATION with details.field (contracts/api.md), not the generic validation list.
+
+@router.get("/gate/policy")
+def get_policy() -> GatePolicy:
+    return service.get_policy()
+
+
+@router.patch("/gate/policy")
+def patch_policy(body: dict[str, Any] = Body(...)) -> GatePolicy:
+    return service.patch_policy(body)
+
+
+@router.get("/gate/rules")
+def list_rules() -> CustomRuleListResponse:
+    return CustomRuleListResponse(rules=service.list_rules())
+
+
+@router.post("/gate/rules", status_code=201)
+def create_rule(body: dict[str, Any] = Body(...)) -> CustomRule:
+    return service.create_rule(body)
+
+
+@router.post("/gate/rules/import")
+def import_rules(body: CustomRuleImportRequest) -> CustomRuleImportResponse:
+    return CustomRuleImportResponse(imported=service.import_rules(body))
+
+
+@router.patch("/gate/rules/{rule_id}")
+def patch_rule(rule_id: str, body: CustomRulePatch) -> CustomRule:
+    return service.set_rule_enabled(rule_id, body.enabled)
+
+
+@router.delete("/gate/rules/{rule_id}", status_code=204)
+def delete_rule(rule_id: str) -> Response:
+    service.delete_rule(rule_id)
+    return Response(status_code=204)
