@@ -1,7 +1,10 @@
 # HeliOS
 
-Local-first agentic AI operating environment with an execution interceptor.
-Full spec: HELIOS_MASTER.md. Contracts: contracts/ (frozen, tag contracts-v1).
+A safety layer between AI agents and everything they touch (SQL, files, shell, outbound requests,
+MCP tools). Agents plug in through a Claude Code hook or an MCP proxy; fixed rules decide allow, hold
+or block; people use the web dashboard.
+Current plan: docs/PIVOT.md (wins over the spec). Task briefs: docs/prompts/W0 to W5.
+Full spec of what is built: HELIOS_MASTER.md. Contracts: contracts/ (frozen; W0 is the one pivot change).
 
 ## Architecture in five lines
 - ui/ (React + Vite + TS) talks to api/ (FastAPI) over REST and one WebSocket.
@@ -41,6 +44,10 @@ Full spec: HELIOS_MASTER.md. Contracts: contracts/ (frozen, tag contracts-v1).
   app.chariot or any router except proposals/workflows going through app.eye.
 - Never call an LLM except through app/agent/providers.py (it redacts first).
 - Never execute DDL in a dry run. Never auto-approve in a tainted session.
+- Never put an LLM in a gate verdict. Checks are deterministic.
+- Never let the hook silently allow when HeliOS is unreachable (answer "ask").
+- Never let a secret leave in an egress payload (hard block, no signature overrides it).
+- Never change ticket #4417, fixtures/attack_suite.json or the counts below; pivot data is additive.
 - Never hard-code demo numbers (4820, 19302, 37, 0.94, 0.12) in api/ or ui/.
   They must come from the database and the formula.
 - Never change files in contracts/ without being told to.

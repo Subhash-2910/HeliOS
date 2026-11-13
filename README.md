@@ -27,6 +27,10 @@
 
 <br>
 
+> **Now building (Nov 13):** HeliOS as a safety layer between any AI agent and everything it touches:
+> databases, files, shell commands, outbound requests and MCP tools, through a Claude Code hook or an
+> MCP proxy. Plan: [docs/PIVOT.md](docs/PIVOT.md).
+
 > **HeliOS is not another AI safety pop-up.** An AI agent works on your database, but it can only **propose**. Every state-changing action passes through one interceptor, the **Eye of Helios**. The Eye dry-runs the action, shows exactly which rows and linked records it would touch, scores the risk, and freezes anything dangerous until a human signs off on those exact rows.
 
 ---
