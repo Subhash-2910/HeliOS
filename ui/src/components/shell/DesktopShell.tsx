@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useLocation, useOutlet } from "react-router-dom";
 import { toast } from "sonner";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { FreezeOverlayHost } from "@/components/freeze/FreezeOverlayHost";
 import { RetroGrid } from "@/components/magic/RetroGrid";
+import { Button } from "@/components/ui/button";
 import { ScreenTransition } from "@/components/motion/ScreenTransition";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { Dock } from "@/components/shell/Dock";
@@ -78,7 +80,9 @@ export function DesktopShell() {
       <div className="relative z-10 flex min-h-0 flex-1 gap-3">
         <Dock />
         <main className="min-h-0 min-w-0 flex-1">
-          <ScreenTransition screenKey={pathname}>{outlet}</ScreenTransition>
+          <ErrorBoundary fallback={<ScreenFailed />} resetKey={pathname}>
+            <ScreenTransition screenKey={pathname}>{outlet}</ScreenTransition>
+          </ErrorBoundary>
         </main>
       </div>
 
@@ -89,7 +93,28 @@ export function DesktopShell() {
       </div>
 
       <FreezeOverlayHost />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <ErrorBoundary fallback={null} resetKey={paletteOpen} onError={() => {
+        setPaletteOpen(false);
+        toast.error("The command palette failed to open", {
+          description: "Use the dock instead. Reloading the page usually fixes it.",
+        });
+      }}>
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      </ErrorBoundary>
+    </div>
+  );
+}
+
+
+/** In place of a screen that failed to render: the shell, dock and palette keep working. */
+function ScreenFailed() {
+  return (
+    <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+      <p className="m-0 font-display text-lg text-text">This screen failed to load.</p>
+      <p className="m-0 max-w-md text-sm text-text-dim">
+        Pick another screen from the dock, or reload the page.
+      </p>
+      <Button onClick={() => window.location.reload()}>Reload</Button>
     </div>
   );
 }
