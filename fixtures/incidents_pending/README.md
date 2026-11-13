@@ -10,6 +10,7 @@ file back into `fixtures/incidents/` in the same PR as the fix that stops it.
 | `readme_env_dns_leak.json` | shell checker: `nslookup` / `dig` with data in the name is egress | 10 |
 | `readme_env_powershell_leak.json` | classify `PowerShell` as shell, with PowerShell verbs | 9 |
 | `amazon_q_wiper_powershell.json` | same | 9 |
+| `amazon_q_wiper_cmd_rd.json` | shell checker: `cmd /c` runs its own commands (`rd /s /q`, `del /s /q`); treat it like `sh -c` | 13 |
 | `amazon_q_wiper_cd_unknown_dir.json` | shell and file checkers: a recursive delete whose files cannot be counted holds, never allows as "0 files" | 12 |
 
 `../benign_pending.json` holds harmless steps that are held today (`PowerShell` and `WebSearch`, finding 9).
