@@ -35,7 +35,10 @@ Every non-2xx response uses this shape (`ApiError`):
 `DB_DOWN`, `TOO_LARGE`, `UNSUPPORTED`, `KEY_EXISTS`, `RUN_IN_PROGRESS`,
 `NO_ALTERNATIVE`, `NOT_PENDING`, `BAD_SIGNATURE`, `EXPIRED`, `STALE_STATE`,
 `HARD_POLICY`, `UNDO_CONFLICT`, `ALREADY_UNDONE`, `SCHEMA_DRIFT`,
-`ENVELOPE_EXCEEDED`, `NOT_FOUND`.
+`ENVELOPE_EXCEEDED`, `NOT_FOUND`, `VALIDATION`.
+
+`VALIDATION` (422): the body does not match the contract (`details.errors[]`) or breaks a
+semantic rule (`details.field`, `details.reason`).
 
 <!-- DRAFT: NOT_FOUND is added for the bare "404" rows in the spec, which name no code. -->
 
@@ -48,7 +51,7 @@ Every non-2xx response uses this shape (`ApiError`):
 | 410 | `EXPIRED` |
 | 413 | `TOO_LARGE` |
 | 415 | `UNSUPPORTED` |
-| 422 | `NO_ALTERNATIVE` |
+| 422 | `NO_ALTERNATIVE`, `VALIDATION` |
 | 503 | `DB_DOWN` |
 
 `STALE_STATE` carries `details.changed_rows[]` (the differing primary keys).
@@ -80,12 +83,19 @@ Every non-2xx response uses this shape (`ApiError`):
 | GET `/api/audit?limit=&before=` | none | `AuditListResponse` `{entries: AuditEntry[]}` | |
 | GET `/api/audit/verify` | none | `AuditVerifyResponse` `{ok, entries, first_bad_seq?}` | |
 | GET `/api/llm-calls?session_id=` (P1) | none | `LlmCallsResponse` `{calls:[...]}` | |
-| GET, PUT `/api/policy` (PUT is P1) | policy JSON | policy JSON | |
+| GET `/api/policy` | none | `PolicyResponse` (effective policy: stored rows over risk.md defaults) | |
+| PUT `/api/policy` | `UpdatePolicyRequest` `{risk_weights?, table_sensitivity?}` | 200 `PolicyResponse` | 422 `VALIDATION` |
 | POST `/api/interceptor/submit` (P1) | `InterceptorSubmitRequest` `{sql}` | 201 `ProposalBundle`, `origin:"user"` | |
 | POST `/api/dev/chaos` (only if `HELIOS_DEV=1`) | `DevChaosRequest` `{kind:"touch_duplicate"}` | 200 `DevChaosResponse` `{customer_id}` | |
 | POST `/api/dev/reload` (only if `HELIOS_DEV=1`) | none | 200 | |
 
-<!-- DRAFT: the policy JSON shape is not defined in the spec; no named type yet. -->
+PUT `/api/policy` rules: only `risk_weights` and `table_sensitivity` are editable.
+`risk_weights` replaces all four weights; each in [0,1], sum 1.0 (±1e-6).
+`table_sensitivity` merges per key: keys are `"default"` or a lowercase table name,
+values in [0,1]; `null` removes a table's override (`"default"` cannot be removed).
+Thresholds and floors are not editable. A change appends audit event `policy.updated`
+`{changed: {field: {before, after}}}`; the Eye uses it from the next review or preview.
+`python helios.py reset` restores the seeded policy.
 
 ## WebSocket events
 
