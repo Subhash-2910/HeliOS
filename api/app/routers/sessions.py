@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
@@ -17,13 +18,17 @@ from app.agent.providers import from_env
 from app.agent.runtime import AgentRuntime
 from app.agent.taint import now_iso
 from app.agent.tools import ToolDeps
+from app.chariot import match as chariot_match
+from app.chariot import replay as chariot_replay
+from app.chariot.envelope import EnvelopeExceeded
 from app.config import settings
 from app.errors import ApiError
+from app import db_target, eye
 from app.knowledge import search
 from app.routers.proposals import submit_action
 from app.schemas import (
     CreateSessionRequest, PostMessageRequest, ProposedAction, RunAccepted, Session, SessionDetail,
-    SessionStep, TaintEvent,
+    SessionStep, TaintEvent, WorkflowReplayedData,
 )
 from app.shield import Shield
 from app.ws import hub
@@ -108,6 +113,46 @@ async def get_session(request: Request, session_id: str) -> SessionDetail:
     return SessionDetail(session=session, steps=steps, taint_events=taints, proposals=proposals)
 
 
+async def run_workflow_from_chat(conn: sqlite3.Connection, runtime: AgentRuntime, session_id: str,
+                                 prompt: str) -> bool:
+    """Sun Chariot from chat (spec 5.7 matching rule): a prompt that matches an approved read-only
+    workflow replays it with zero LLM calls, through the same reviewer as the Run button.
+    Returns False when nothing matches, and the agent runs as usual."""
+    m = chariot_match.find(prompt, chariot_replay.list_all(conn), datetime.now(UTC).date())
+    if m is None:
+        return False
+    wf = chariot_replay.with_recorded_first_run(m.workflow)
+    await runtime.step(session_id, "user", {"text": prompt})
+    try:
+        result = await asyncio.to_thread(chariot_replay.run, conn, wf, m.params, review=lambda action: eye.review(conn, action),
+                                         schema_columns=db_target.schema_columns)
+    except chariot_replay.SchemaDrift:
+        text = (f"This matches the approved workflow '{wf.name}', but the database schema changed "
+                "since it was approved, so it needs re-approval before it can replay.")
+    except (EnvelopeExceeded, chariot_replay.NotAutoApproved) as e:
+        text = f"This matches '{wf.name}', but the replay was frozen: {e}"
+    except chariot_replay.BadParams as e:
+        text = f"This matches '{wf.name}', but the parameters were not valid: {e}"
+    except psycopg.OperationalError:
+        text = f"This matches '{wf.name}', but the target database is unavailable right now."
+    else:
+        metrics, first = result["metrics"], result["first_run"]
+        text = (f"This matches the approved workflow '{wf.name}' (v{wf.version}). Replayed by Sun "
+                f"Chariot with {metrics.llm_calls} LLM calls, Rs {metrics.cost_inr:g}, "
+                f"{metrics.duration_ms} ms. The first run took {first.llm_calls} LLM calls, "
+                f"Rs {first.cost_inr:g}, {first.duration_ms / 1000:g} s.")
+        await runtime.step(session_id, "assistant", {"text": text, "workflow": {
+            "workflow_id": wf.id, "name": wf.name, "version": wf.version, "params": m.params,
+            "columns": result["columns"], "rows": result["rows"],
+            "metrics": metrics.model_dump(), "first_run": first.model_dump()}})
+        await hub.emit("workflow.replayed", WorkflowReplayedData(
+            workflow_id=wf.id, metrics=metrics, first_run=first).model_dump(), session_id)
+        return True
+    await runtime.step(session_id, "assistant", {"text": text, "error": True,
+                                                 "workflow": {"workflow_id": wf.id, "params": m.params}})
+    return True
+
+
 @router.post("/{session_id}/messages", status_code=202)
 async def post_message(request: Request, session_id: str, body: PostMessageRequest) -> RunAccepted:
     conn = request.app.state.db
@@ -122,7 +167,8 @@ async def post_message(request: Request, session_id: str, body: PostMessageReque
 
     async def _run() -> None:
         try:
-            await runtime.run(session_id, body.text, mode)
+            if not await run_workflow_from_chat(conn, runtime, session_id, body.text):
+                await runtime.run(session_id, body.text, mode)
         finally:
             _running.discard(session_id)
 
