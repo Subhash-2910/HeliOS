@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="HeliOS logo">
+  <defs>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFD166"/>
+      <stop offset="0.45" stop-color="#FFB627"/>
+      <stop offset="0.72" stop-color="#FF7A1A"/>
+      <stop offset="1" stop-color="#FF2E93"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.55" stop-color="#FFB627" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#FFB627" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="stripes">
+      <rect width="256" height="256" fill="#fff"/>
+      <rect x="0" y="150" width="256" height="5" fill="#000"/>
+      <rect x="0" y="166" width="256" height="7" fill="#000"/>
+      <rect x="0" y="184" width="256" height="9" fill="#000"/>
+      <rect x="0" y="204" width="256" height="11" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#0D0221"/>
+  <circle cx="128" cy="128" r="118" fill="url(#glow)"/>
+  <circle cx="128" cy="132" r="92" fill="url(#sun)" mask="url(#stripes)"/>
+  <!-- the Eye of Helios -->
+  <path d="M70 120 Q128 70 186 120 Q128 170 70 120 Z" fill="#0D0221"/>
+  <circle cx="128" cy="120" r="24" fill="#FFB627"/>
+  <circle cx="128" cy="120" r="11" fill="#0D0221"/>
+  <circle cx="134" cy="113" r="4.5" fill="#FFF3D6"/>
+</svg>
