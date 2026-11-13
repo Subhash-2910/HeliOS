@@ -5,6 +5,9 @@ Usage: python helios.py <command>
 
   up      Start Postgres, seed if needed, then start API and UI (Ctrl+C stops API/UI)
   up --stage   Build the UI once and serve everything from the API on :8000 (one process)
+  gate [--tag NAME | --no-tag]
+          Merge gate: on a clean main, pull, run the unit tests and the strict smoke test, then tag
+          (default demo-ready-MMDD-HHMM) and push the tag. Nothing is tagged unless both are green.
   down    Stop Postgres (data volume is kept)
   reset   Restore the demo starting state (HELIOS_MASTER.md section 2.4)
   seed    (Re)build helios_demo and the helios_seed template from seed/
@@ -228,6 +231,54 @@ def cmd_reset() -> None:
 
     print_counts()
     log(f"reset done in {time.monotonic() - t0:.1f}s")
+
+
+def _git(*args: str, cwd: Path = ROOT, check: bool = True) -> str:
+    res = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if check and res.returncode != 0:
+        fail(f"git {' '.join(args)}: {res.stderr.strip()}")
+    return res.stdout.strip()
+
+
+def cmd_gate(args: list[str]) -> None:
+    """Merge gate: on a clean main, pull, unit tests, strict smoke, then tag and push the tag."""
+    tag = None
+    if "--tag" in args:
+        i = args.index("--tag")
+        if i + 1 >= len(args) or args[i + 1].startswith("--"):
+            fail("usage: python helios.py gate [--tag NAME | --no-tag]")
+        tag = args[i + 1]
+    if _git("rev-parse", "--abbrev-ref", "HEAD") != "main":
+        fail("gate runs on main only (git checkout main)")
+    if _git("status", "--porcelain"):
+        fail("working tree is not clean; commit or stash first")
+    log("pulling main")
+    _git("pull", "--ff-only", "-q")
+    head = _git("rev-parse", "--short", "HEAD")
+    env = load_dotenv()
+
+    log("unit tests")
+    if run([*python_cmd(), "-m", "pytest", "tests/unit", "-q"], cwd=API_DIR, env=env,
+           check=False).returncode != 0:
+        fail(f"unit tests red at {head}; do not merge, do not tag")
+
+    start_postgres()
+    strict = db_exists(TEMPLATE_DB)
+    if not strict:
+        env = {**env, "HELIOS_SMOKE_STUB": "1"}
+        log("helios_seed missing: running the smoke test in relaxed mode (will not tag)")
+    log("smoke test")
+    if run([*python_cmd(), "-m", "pytest", "tests/e2e", "-q"], cwd=API_DIR, env=env,
+           check=False).returncode != 0:
+        fail(f"smoke red at {head}; do not merge, do not tag")
+    if not strict or "--no-tag" in args:
+        log(f"gate green at {head} (not tagged)")
+        return
+
+    tag = tag or time.strftime("demo-ready-%m%d-%H%M")
+    _git("tag", "-a", tag, "-m", f"green: unit + strict smoke at {head}")
+    _git("push", "-q", "origin", tag)
+    log(f"gate green at {head}; tagged and pushed {tag}.")
 
 
 def build_ui_for_stage() -> None:
@@ -512,7 +563,9 @@ COMMANDS = {
 
 def main() -> None:
     name, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
-    if name == "up" and args == ["--stage"]:
+    if name == "gate":
+        handler = lambda: cmd_gate(args)  # noqa: E731
+    elif name == "up" and args == ["--stage"]:
         handler = lambda: cmd_up(stage=True)  # noqa: E731
     elif name in COMMANDS and not args:
         handler = COMMANDS[name]
