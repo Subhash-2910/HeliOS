@@ -13,6 +13,7 @@ from app.config import REPO_ROOT
 from app.db_app import init_db
 from app.errors import ApiError
 from app.schemas import DevChaosRequest, DevChaosResponse
+from app.stub_data import stub
 from app.ws import hub
 
 router = APIRouter(prefix="/api/dev", tags=["dev"])
@@ -63,5 +64,12 @@ async def reload(request: Request) -> dict:
     request.app.state.db = init_db()
     audit.ensure_genesis(request.app.state.db)
     old.close()
+    return {"ok": True}
+
+
+@router.post("/ws-demo")
+async def ws_demo() -> dict:
+    """Replay the whole 90 s demo event script over the WS (UI development aid)."""
+    hub.replay_in_background(stub("ws_demo_events"))
     return {"ok": True}
 
