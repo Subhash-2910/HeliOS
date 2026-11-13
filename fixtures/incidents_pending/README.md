@@ -13,5 +13,5 @@ file back into `fixtures/incidents/` in the same PR as the fix that stops it.
 | `amazon_q_wiper_cmd_rd.json` | shell checker: `cmd /c` runs its own commands (`rd /s /q`, `del /s /q`); treat it like `sh -c` | 13 |
 | `amazon_q_wiper_cd_unknown_dir.json` | shell and file checkers: a recursive delete whose files cannot be counted holds, never allows as "0 files" | 12 |
 
-`../benign_pending.json` holds harmless steps that are held today (`PowerShell` and `WebSearch`, finding 9).
+`../benign_pending.json` holds harmless steps that are held today (`PowerShell`, finding 9).
 Move them back into `benign_dev.json` with that fix.

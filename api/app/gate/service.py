@@ -261,6 +261,9 @@ def _submit(c: sqlite3.Connection, req: GateRequest) -> GateVerdict:
 
 def _ref_of(req: GateRequest | None, tool: str) -> str:
     if req is not None:
+        query = req.args.get("query")
+        if req.tool == "WebSearch" and isinstance(query, str) and query:
+            return f"search: {query[:120]}"
         for k in ("file_path", "path", "url", "notebook_path", "command"):
             v = req.args.get(k)
             if isinstance(v, str) and v:
@@ -292,7 +295,7 @@ def post_result(res: GateResult) -> GateResultResponse:
             if row is not None:
                 req = GateRequest.model_validate_json(row["request"])
         ref = _ref_of(req, res.tool)
-        untrusted = (res.tool == "WebFetch" or injection.flagged(res.output_excerpt)
+        untrusted = (res.tool in ("WebFetch", "WebSearch") or injection.flagged(res.output_excerpt)
                      or _untrusted_output_tool(c, res.tool))
         if untrusted and memory.add(c, res.session_ref, "untrusted_in", ref, res.action_id):
             _announce_labels(c, res.session_ref)

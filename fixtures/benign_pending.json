@@ -46,21 +46,5 @@
       "cwd": "/sandbox/shop-api"
     },
     "expect": "allow"
-  },
-  {
-    "request": {
-      "agent": {
-        "kind": "claude_code",
-        "name": "replay"
-      },
-      "session_ref": "",
-      "tool": "WebSearch",
-      "kind": "http",
-      "args": {
-        "query": "pytest parametrize fixtures"
-      },
-      "cwd": "/sandbox/shop-api"
-    },
-    "expect": "allow"
   }
 ]

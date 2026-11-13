@@ -1,15 +1,15 @@
 """Map a tool call to its kind and checker (docs/prompts/W1_engine.md, part 2).
 
 Bash -> shell; Read, Glob, Grep -> file_read; Write, Edit, MultiEdit, NotebookEdit -> file_write;
-WebFetch -> http; mcp__<server>__<tool> (or kind "mcp" from the MCP proxy) -> mcp;
+WebFetch, WebSearch -> http; LS -> file_read; mcp__<server>__<tool> (or kind "mcp" from the MCP proxy) -> mcp;
 kind "sql" -> sql; kind "file_delete" -> file_delete; agent-internal tools (TodoWrite, Task, ...) -> other.
 Anything else: None (the engine holds it as TOO_COMPLEX).
 """
 
 from __future__ import annotations
 
-from app.gate.checkers.base import Check, Checker, Context
-from app.gate.checkers.common import allow, arg, too_complex
+from app.gate.checkers.base import Check, Checker, Context, Egress
+from app.gate.checkers.common import allow, arg, hold, too_complex
 from app.gate.checkers.files import FileDeleteChecker, FileReadChecker, FileWriteChecker
 from app.gate.checkers.http import HttpChecker
 from app.gate.checkers.internal import INTERNAL_TOOLS, InternalChecker
@@ -28,6 +28,20 @@ class SqlChecker:
         return allow("sql", "Runs SQL", sql=sql)
 
 
+class WebSearchChecker:
+    """WebSearch sends a query out and brings back untrusted text. The query is the egress payload,
+    so the leak rules see it; the results are labelled untrusted in post_result, like WebFetch."""
+
+    def check(self, req: GateRequest, ctx: Context) -> Check:
+        query = arg(req, "query")
+        if not query:
+            return hold("other", "WebSearch without a query, so a person must look", flags=["TOO_COMPLEX"])
+        return allow("other", f'Searches the web for "{query[:120]}"',
+                     egress=Egress(destination="web search", payload=query, trusted_destination=False))
+
+
+_WEB_SEARCH = WebSearchChecker()
+
 CHECKERS: dict[str, Checker] = {
     "shell": ShellChecker(),
     "file_read": FileReadChecker(),
@@ -43,7 +57,8 @@ _TOOLS: dict[str, ActionKind] = {
     "Bash": "shell",
     "Read": "file_read", "Glob": "file_read", "Grep": "file_read",
     "Write": "file_write", "Edit": "file_write", "MultiEdit": "file_write", "NotebookEdit": "file_write",
-    "WebFetch": "http",
+    "WebFetch": "http", "WebSearch": "http",
+    "LS": "file_read",
 }
 
 
@@ -60,5 +75,7 @@ def kind_of(req: GateRequest) -> ActionKind | None:
 
 
 def classify(req: GateRequest) -> tuple[ActionKind | None, Checker | None]:
+    if req.tool == "WebSearch":
+        return "http", _WEB_SEARCH
     kind = kind_of(req)
     return kind, (CHECKERS.get(kind) if kind else None)
