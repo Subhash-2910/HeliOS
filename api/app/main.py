@@ -1,4 +1,4 @@
-﻿"""HeliOS API: FastAPI app, routers, WebSocket hub."""
+"""HeliOS API: FastAPI app, routers, WebSocket hub."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from app import audit as audit_log
 from app import errors
 from app.config import settings
 from app.db_app import init_db
-from app.routers import audit, dev, docs, proposals, system
+from app.routers import audit, dev, docs, proposals, sessions, system
 from app.ws import hub
 
 
@@ -34,8 +34,8 @@ app.add_middleware(
 errors.install(app)
 
 # Routers that exist so far. Each feature adds its own router here when it lands
-# (sessions with the agent, workflows and suite later).
-for r in (system, docs, proposals, audit):
+# (workflows and suite later).
+for r in (system, docs, proposals, sessions, audit):
     app.include_router(r.router)
 if settings.dev:
     app.include_router(dev.router)
