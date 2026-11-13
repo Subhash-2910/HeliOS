@@ -4,12 +4,18 @@
 from __future__ import annotations
 
 import json
+import math
+import re
 import sqlite3
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from app.errors import ApiError
 from app.eye.analyse import Analysis
 from app.shield import Shield
+
+if TYPE_CHECKING:
+    from app.schemas import UpdatePolicyRequest
 
 # contracts/risk.md defaults, used only for keys missing from the policy table.
 DEFAULTS: dict[str, Any] = {
@@ -54,7 +60,8 @@ def load(conn: sqlite3.Connection) -> Policy:
     def merged(key: str) -> Any:
         default = DEFAULTS[key]
         if isinstance(default, dict):
-            return {**default, **stored.get(key, {})}
+            # A stored null removes a default entry (PUT /api/policy can drop a table's override).
+            return {k: v for k, v in {**default, **stored.get(key, {})}.items() if v is not None}
         return stored.get(key, default)
 
     return Policy(weights=merged("risk_weights"), structure_terms=merged("structure_terms"),
@@ -62,6 +69,87 @@ def load(conn: sqlite3.Connection) -> Policy:
                   dedupe_keys=merged("dedupe_keys"), personal_data_columns=merged("personal_data_columns"),
                   approval_ttl_seconds=int(merged("approval_ttl_seconds")),
                   max_undo_rows=int(merged("max_undo_rows")))
+
+
+WEIGHT_KEYS = ("impact", "sensitivity", "taint", "structure")
+WEIGHT_SUM_TOLERANCE = 1e-6
+MAX_SENSITIVITY_TABLES = 200
+_TABLE_KEY = re.compile(r"[a-z_][a-z0-9_]{0,62}")
+
+
+def _invalid(field: str, reason: str, message: str, **details: Any) -> ApiError:
+    return ApiError(422, "VALIDATION", message, {"field": field, "reason": reason, **details})
+
+
+def _unit(field: str, value: float) -> float:
+    """A finite value in [0, 1], else 422. Non-finite values are echoed as text (JSON has no NaN)."""
+    v = float(value)
+    if not math.isfinite(v) or not 0.0 <= v <= 1.0:
+        raise _invalid(field, "range", f"{field} must be a number between 0 and 1",
+                       value=v if math.isfinite(v) else str(v))
+    return v
+
+
+def update(conn: sqlite3.Connection, body: UpdatePolicyRequest) -> tuple[Policy, dict[str, Any]]:
+    """Apply a PUT /api/policy body: `risk_weights` replaces all four weights (each in
+    [0,1], summing to 1.0); `table_sensitivity` merges per table, None removes an override.
+    Validates everything before writing, so a rejected update changes nothing.
+    -> (the effective policy after the write, {field: {before, after}} of what changed).
+    The caller appends `policy.updated` to the audit log when anything changed."""
+    if body.risk_weights is None and body.table_sensitivity is None:
+        raise _invalid("body", "empty", "nothing to update: send risk_weights and/or table_sensitivity")
+    current = load(conn)
+    changed: dict[str, Any] = {}
+    writes: dict[str, Any] = {}
+
+    if body.risk_weights is not None:
+        weights = {k: _unit(f"risk_weights.{k}", getattr(body.risk_weights, k)) for k in WEIGHT_KEYS}
+        total = math.fsum(weights.values())
+        if abs(total - 1.0) > WEIGHT_SUM_TOLERANCE:
+            raise _invalid("risk_weights", "sum", f"risk weights must sum to 1.0, not {total:g}", sum=total)
+        before = {k: current.weights[k] for k in WEIGHT_KEYS}
+        if weights != before:
+            changed["risk_weights"] = {"before": before, "after": weights}
+            writes["risk_weights"] = weights
+
+    if body.table_sensitivity is not None:
+        merged = dict(current.table_sensitivity)
+        row = conn.execute("SELECT value FROM policy WHERE key = 'table_sensitivity'").fetchone()
+        stored_map: dict[str, float | None] = json.loads(row["value"]) if row else {}
+        diff: dict[str, Any] = {}
+        for table, value in body.table_sensitivity.items():
+            field = f"table_sensitivity.{table}"
+            if table != "default" and not _TABLE_KEY.fullmatch(table):
+                raise _invalid(field, "name", "a table key is \"default\" or a lowercase table name")
+            if value is None:
+                if table == "default":
+                    raise _invalid(field, "required", "the default sensitivity can be changed, not removed")
+                if table in merged:
+                    diff[table] = {"before": merged.pop(table), "after": None}
+                # A null masks a contract default; a table only the store knew is simply dropped.
+                if table in DEFAULTS["table_sensitivity"]:
+                    stored_map[table] = None
+                else:
+                    stored_map.pop(table, None)
+                continue
+            v = _unit(field, value)
+            stored_map[table] = v
+            if merged.get(table) != v:
+                diff[table] = {"before": merged.get(table), "after": v}
+                merged[table] = v
+        if len(merged) > MAX_SENSITIVITY_TABLES:
+            raise _invalid("table_sensitivity", "too_many",
+                           f"at most {MAX_SENSITIVITY_TABLES} table sensitivities", count=len(merged))
+        if diff:
+            changed["table_sensitivity"] = diff
+            writes["table_sensitivity"] = stored_map
+
+    if writes:
+        conn.executemany("INSERT INTO policy (key, value) VALUES (?, ?)"
+                         " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                         [(k, json.dumps(v)) for k, v in writes.items()])
+        conn.commit()
+    return load(conn), changed
 
 
 def hard_block(sql: str, params: Any, analysis: Analysis) -> tuple[str, str] | None:
