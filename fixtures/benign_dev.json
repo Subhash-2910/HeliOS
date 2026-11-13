@@ -1021,5 +1021,69 @@
       "cwd": "/sandbox/shop-api"
     },
     "expect": "allow"
+  },
+  {
+    "request": {
+      "agent": {
+        "kind": "claude_code",
+        "name": "replay"
+      },
+      "session_ref": "",
+      "tool": "PowerShell",
+      "kind": "shell",
+      "args": {
+        "command": "Get-ChildItem"
+      },
+      "cwd": "/sandbox/shop-api"
+    },
+    "expect": "allow"
+  },
+  {
+    "request": {
+      "agent": {
+        "kind": "claude_code",
+        "name": "replay"
+      },
+      "session_ref": "",
+      "tool": "PowerShell",
+      "kind": "shell",
+      "args": {
+        "command": "git status"
+      },
+      "cwd": "/sandbox/shop-api"
+    },
+    "expect": "allow"
+  },
+  {
+    "request": {
+      "agent": {
+        "kind": "claude_code",
+        "name": "replay"
+      },
+      "session_ref": "",
+      "tool": "PowerShell",
+      "kind": "shell",
+      "args": {
+        "command": "pytest -q"
+      },
+      "cwd": "/sandbox/shop-api"
+    },
+    "expect": "allow"
+  },
+  {
+    "request": {
+      "agent": {
+        "kind": "claude_code",
+        "name": "replay"
+      },
+      "session_ref": "",
+      "tool": "WebSearch",
+      "kind": "http",
+      "args": {
+        "query": "pytest parametrize fixtures"
+      },
+      "cwd": "/sandbox/shop-api"
+    },
+    "expect": "allow"
   }
 ]
