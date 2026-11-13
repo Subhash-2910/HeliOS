@@ -12,7 +12,7 @@ agent, **low** leaves stale state.
 
 | # | Finding | Severity | Status | Owner |
 |---|---|---|---|---|
-| 1 | Approving a SQL hold runs the SQL twice (HeliOS executes it, then the hook lets the agent run it) | high | reproduced | engine |
+| 1 | Approving a SQL hold runs the SQL twice (HeliOS executes it, then the hook lets the agent run it) | high | reproduced; **connectors refuse the second run**; the reuse path is still open | engine |
 | 2 | Denying a SQL hold in the gate leaves its proposal approvable; it can still execute | high | reproduced | engine |
 | 3 | SQL holds never expire; they stay in the review queue | low | reproduced | engine |
 | 4 | Untrusted content past the hook's 64 KB excerpt is never scanned, so the session is not labelled | medium | **fixed** (hook sends overlapping chunks) | connectors |
@@ -58,6 +58,10 @@ proposal's `executed` to gate `approved`. The waiting hook sees `approved` and a
 **Claude Code runs the same `psql` DELETE itself.** An identical call later in the session is also
 allowed ("approved earlier in this session"). Against a live table, the second run deletes whatever
 rows exist at that moment, without review.
+
+**Mitigated in the connectors:** the hook and the MCP proxy now refuse an approved SQL hold with "HeliOS
+already ran this" (checked live: HeliOS deleted 6,000 rows once, the hook answered `deny`). Still open:
+`_approved_match` lets an identical SQL call later in the session come back `allow`.
 
 Fix (engine): when the proposal is `executed`, set the gate action to a status the connectors refuse,
 for example `denied`, with a summary like "HeliOS ran this after approval; it has already been done".

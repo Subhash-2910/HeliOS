@@ -46,6 +46,7 @@ class FakeGate:
         self.changed: set[str] = set()
         self.calls: list[tuple[str, str, Any]] = []
         self.down = False
+        self.proposal: dict[str, str] = {}  # gate tool -> Eye proposal id (SQL tools)
 
     def __call__(self, method: str, path: str, body: Any) -> tuple[int, Any]:
         self.calls.append((method, path, body))
@@ -61,7 +62,7 @@ class FakeGate:
             decision = self.decide.get(req.tool, "allow")
             return 200, {"action_id": f"act_{req.tool}", "decision": decision, "category": "mcp_tool",
                          "summary": f"{decision} {req.tool}", "flags": [], "effect": None, "flow": None,
-                         "proposal_id": None, "action_hash": None, "expires_at": None}
+                         "proposal_id": self.proposal.get(req.tool), "action_hash": None, "expires_at": None}
         if path.startswith("/api/gate/actions/"):
             seq = self.statuses.setdefault(path.rsplit("/", 1)[1], ["held"])
             return 200, {"status": seq.pop(0) if len(seq) > 1 else seq[0]}
@@ -187,6 +188,22 @@ def test_held_call_waits_for_review(statuses: list[str], runs: bool, needle: str
     assert (down.calls == ["add_comment 7"]) is runs  # type: ignore[attr-defined]
     assert result.is_error is (not runs)
     assert needle in text(result)
+
+
+def test_approved_sql_hold_is_not_run_again() -> None:
+    """An approved SQL hold was executed by HeliOS; the proxy must not send it to the server too."""
+    gate = FakeGate()
+    gate.decide["tracker.add_comment"] = "hold"
+    gate.proposal["tracker.add_comment"] = "prop_1"
+    gate.statuses["act_tracker.add_comment"] = ["held", "approved"]
+    down = tracker()
+
+    async def body(client: Client, proxy: Proxy) -> Any:
+        return await client.call_tool("tracker__add_comment", {"issue": 7, "body": "hi"})
+
+    result = run(gate, body, down)
+    assert result.is_error and "HeliOS already ran this" in text(result)
+    assert down.calls == []  # type: ignore[attr-defined]
 
 
 def test_changed_tool_is_refused_even_when_the_gate_allows() -> None:

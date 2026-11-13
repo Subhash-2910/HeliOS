@@ -166,6 +166,17 @@ def test_block_denies_with_the_summary(api: FakeApi, env: dict[str, str]) -> Non
     assert "Would send your secrets out" in reason and "HeliOS" in reason
 
 
+def test_approved_sql_hold_is_not_run_again(api: FakeApi, env: dict[str, str]) -> None:
+    """Approving a SQL hold makes HeliOS execute it; the agent must not run the same SQL a second time."""
+    v = {**verdict("hold", "Deletes 4,820 customers rows", "act_sql"), "category": "sql", "proposal_id": "prop_1"}
+    api.routes[("POST", "/api/gate")] = lambda body: (200, v)
+    seq = iter(["held", "approved"])
+    api.routes[("GET", "/api/gate/actions/act_sql")] = lambda body: (200, action(next(seq, "approved"), v))
+    decision, reason = decision_of(run_hook("pre", PRE_BASH, env)[1])
+    assert decision == "deny"
+    assert "HeliOS already ran this" in reason and "Deletes 4,820 customers rows" in reason
+
+
 def _hold_then(api: FakeApi, statuses: list[str]) -> None:
     v = verdict("hold", "Deletes 214 files, including .git and .env", "act_9")
     api.routes[("POST", "/api/gate")] = lambda body: (200, v)

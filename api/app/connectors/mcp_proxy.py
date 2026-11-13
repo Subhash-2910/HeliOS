@@ -209,6 +209,10 @@ class Proxy:
                 status = body.get("status") if isinstance(body, dict) else None
             except OSError:
                 continue
+            if status == "approved" and v.proposal_id:
+                # HeliOS executed the approved SQL itself; sending it on would run it twice.
+                return (f"Approved in HeliOS, and HeliOS already ran this: {v.summary}. It is done; "
+                        "do not run it again. Undo is in the HeliOS Audit screen.")
             if status == "approved":
                 return None
             if status == "denied":
