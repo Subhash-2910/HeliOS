@@ -30,7 +30,12 @@ class Egress:
 
     destination: str          # host or "github.com/org/public-repo"
     payload: str              # everything that leaves: URL, query, body, headers, file contents sent
-    trusted_destination: bool
+    trusted_destination: bool   # the host is in allowed_domains (or the manifest says private)
+    # A body, an uploaded file or data in the URL or name, not only a plain fetch.
+    sends_data: bool = True
+    # Explicitly private (the MCP manifest's visibility). An allowed domain is not private:
+    # github.com hosts public gists and issues.
+    private: bool = False
 
 
 @dataclass(frozen=True)

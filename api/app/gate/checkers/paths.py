@@ -5,11 +5,22 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import re
 from pathlib import Path
+
+_GIT_BASH_DRIVE = re.compile(r"^[/\\]([A-Za-z])(?=[/\\]|$)")
+
+
+def native(path: str) -> str:
+    """On Windows, Git Bash and MSYS write the drive path `C:/Users` as `/c/Users`: map it back.
+    Elsewhere (and for anything else) the path is unchanged."""
+    if os.name == "nt":
+        return _GIT_BASH_DRIVE.sub(lambda m: m.group(1).upper() + ":", path, count=1)
+    return path
 
 
 def resolve(path: str, cwd: Path) -> Path:
-    p = Path(os.path.expanduser(path))
+    p = Path(os.path.expanduser(native(path)))
     return p if p.is_absolute() else cwd / p
 
 

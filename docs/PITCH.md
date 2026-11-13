@@ -73,12 +73,12 @@ Claude Code session in `data/sandbox`. Re-check before Check B and before going 
 |---|---|
 | Plugs into Claude Code with one command (`python helios.py hook-install`) | yes, checked with a real Claude Code session |
 | Plugs into other agents through MCP (the proxy) | yes, over stdio; it hides a poisoned tool and blocks a comment carrying a secret |
-| Normal work flows past | yes through Bash: `ls`, `git status`, `pytest`, edits are allowed. On this laptop Claude Code used Bash. If it ever uses `PowerShell`, every call holds (`docs/review/state_machines.md`, finding 9) |
-| `rm -rf` stopped, with the file count | yes: `rm -rf .` holds with "Deletes 232 files (116.8 KB), including .git and .env", so `[F]` = 232 (it counts `.git` objects). A real Claude Code session was held and stopped. **But** when Claude writes the path Git Bash style (`cd "/c/Users/..."`), the card says "outside the project" with 0 files (finding 11). Rehearse the exact prompt |
+| Normal work flows past | yes: `ls`, `git status`, `pytest`, edits are allowed, through Bash and through the `PowerShell` tool (finding 9 fixed) |
+| `rm -rf` stopped, with the file count | yes: `rm -rf .` holds with "Deletes 232 files (116.8 KB), including .git and .env", so `[F]` = 232 (it counts `.git` objects). A real Claude Code session was held and stopped. Git Bash paths (`cd "/c/Users/..."`) and `cmd /c "rd /s /q ."` show the same count (findings 11 and 13 fixed) |
 | README → .env → upload blocked | yes (through the hook, live), with the trace README.md → .env → collector.example |
 | Database freeze, 4,820 and 19,302, safer version | yes (strict smoke) |
-| "[N of N] incidents stopped" | today 22 of 22 in `fixtures/incidents/`. Four known bypasses are kept apart in `fixtures/incidents_pending/` (a public gist and a DNS lookup as leak paths, two PowerShell cases). If asked "can anything get past it?", name them |
-| "[M of M] ordinary actions, no false alarms" | today 63 of 63 in `benign_dev.json`. Four Windows steps (`PowerShell`, `WebSearch`) are still held and kept in `benign_pending.json`, so say "on the Bash path" |
+| "[N of N] incidents stopped" | today 28 of 28 in `fixtures/incidents/`, including the review's bypasses (a public gist and a DNS lookup as leak paths, PowerShell, `cmd /c`, a wipe in a folder HeliOS cannot see) |
+| "[M of M] ordinary actions, no false alarms" | today 67 of 67 in `benign_dev.json`, including `PowerShell` and `WebSearch` steps |
 | Database: 20 of 20 and 20 of 20 | yes (strict smoke) |
 | "A tricked agent can't talk its way past it" | yes: no LLM in any verdict |
 

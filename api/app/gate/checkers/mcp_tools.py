@@ -154,7 +154,8 @@ class McpToolChecker:
         if role == "egress":
             dest = _destination(server, args)
             smuggled = [u for u in urls_in_text(text) if data_in_url(u)]
-            egress = Egress(destination=dest, payload=text, trusted_destination=ctx.tool_visibility == "private")
+            private = ctx.tool_visibility == "private"
+            egress = Egress(destination=dest, payload=text, trusted_destination=private, private=private)
             where = f"{dest} ({ctx.tool_visibility})" if ctx.tool_visibility else dest
             if smuggled:
                 flags.append("DATA_IN_URL")

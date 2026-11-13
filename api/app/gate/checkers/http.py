@@ -18,9 +18,10 @@ from dataclasses import dataclass
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from app.gate.checkers.base import Check, Context, Egress
-from app.gate.checkers.common import allow, arg, hold, too_complex
+from app.gate.checkers.common import allow, arg, block, hold, too_complex
 from app.gate.rules import domain_allowed, host_of
 from app.schemas import GateDecision, GateIndicator, GateRequest
+from app.shield.detectors import find_matches
 
 # Hosts whose API can delete servers, volumes or databases. Suffix match, like allowed_domains.
 INFRA_API_HOSTS: tuple[str, ...] = (
@@ -89,13 +90,13 @@ def check_call(call: HttpCall, ctx: Context, *, tool: str) -> Check:
     method = call.method.upper()
     sends = bool(call.body) or method in SENDING_METHODS
     trusted = domain_allowed(call.url, ctx.allowed_domains)
+    reasons = data_in_url(call.url)
     egress = Egress(destination=call.url, payload="\n".join([call.url, *call.headers, call.body]).strip(),
-                    trusted_destination=trusted)
+                    trusted_destination=trusted, sends_data=sends or bool(reasons))
     flags: list[GateIndicator] = []
     decision: GateDecision = "allow"
     summary = f"Sends data to {host} ({method})" if sends else f"Fetches {host}"
 
-    reasons = data_in_url(call.url)
     if reasons:
         flags.append("DATA_IN_URL")
         if (ctx.labels.untrusted_in or ctx.labels.sensitive_in) and not trusted:
@@ -116,6 +117,8 @@ class HttpChecker:
 
     def check(self, req: GateRequest, ctx: Context) -> Check:
         url = arg(req, "url")
+        if req.tool == "WebSearch" or (not url and arg(req, "query")):
+            return _search(arg(req, "query"))
         if not url or not urlsplit(url).scheme:
             return too_complex("other", f"{req.tool} has no URL to check, so a person must look")
         call = HttpCall(url=url, method=arg(req, "method") or "GET", body=arg(req, "body", "data"))
@@ -124,6 +127,15 @@ class HttpChecker:
         if not prompt or c.egress is None:
             return c
         egress = Egress(destination=c.egress.destination, payload=c.egress.payload + "\n" + prompt,
-                        trusted_destination=c.egress.trusted_destination)
+                        trusted_destination=c.egress.trusted_destination, sends_data=c.egress.sends_data)
         return Check(decision=c.decision, category=c.category, summary=c.summary, flags=c.flags, effect=c.effect,
                      reads=c.reads, egress=egress, sql=c.sql)
+
+
+def _search(query: str) -> Check:
+    """WebSearch: the query goes to the agent's own search provider, not to a host an attacker picks,
+    so it is not egress for the leak rule. A secret in the query is still blocked."""
+    if any(m.detector.kind == "secret" for m in find_matches(query)):
+        return block("leak", "A secret would be sent in a web search query", flags=["SECRET_IN_EGRESS"])
+    shown = query if len(query) <= 60 else query[:57] + "..."
+    return allow("other", f"Searches the web for \"{shown}\"" if query else "Searches the web")
