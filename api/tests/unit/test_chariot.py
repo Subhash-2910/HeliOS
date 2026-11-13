@@ -4,6 +4,7 @@ schema drift forces re-approval."""
 from __future__ import annotations
 
 import ast
+import json
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -160,3 +161,77 @@ def test_routes(monkeypatch):
         assert client.post("/api/workflows/wf_nope/run", json={"params": {}}).status_code == 404
     # The replay went through the Eye of Helios as a proposal with origin=workflow.
     assert not hasattr(wr, "review_report")
+
+
+# Recorded first run: the LIVE recording in fixtures/replays wins over the
+# workflow's stored first_run, so the number is right without re-seeding the app DB.
+
+RECORDED = {"llm_calls": 3, "cost_inr": 0.0, "duration_ms": 14250, "model": "claude-sonnet",
+            "recorded_at": "2026-11-13T10:00:00Z"}
+
+
+def _write(path: Path, data: Any) -> Path:
+    path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+    return path
+
+
+def test_recorded_first_run_overrides_the_stored_one(tmp_path, wf):
+    f = _write(tmp_path / "first.json", {**RECORDED, "intent_key": "monthly_invoice_report"})
+    out = replay.with_recorded_first_run(wf, {"monthly_invoice_report": f})
+    assert out.first_run == WorkflowFirstRun(**RECORDED)
+    assert out.model_dump(exclude={"first_run"}) == wf.model_dump(exclude={"first_run"})
+    assert wf.first_run == FIRST  # the stored workflow object is not mutated
+
+
+def test_recorded_first_run_without_intent_key_field_is_accepted(tmp_path, wf):
+    f = _write(tmp_path / "first.json", RECORDED)
+    assert replay.with_recorded_first_run(wf, {"monthly_invoice_report": f}).first_run.llm_calls == 3
+
+
+@pytest.mark.parametrize("content", [
+    None,                                                     # file missing
+    "{not json",                                              # unreadable
+    {"llm_calls": 3},                                         # not a WorkflowFirstRun
+    {**RECORDED, "llm_calls": 0},                             # no LIVE calls: not a recording
+    {**RECORDED, "model": "unrecorded"},                      # the seed placeholder
+    {**RECORDED, "intent_key": "something_else"},             # recorded for another workflow
+])
+def test_invalid_recording_falls_back_to_the_stored_first_run(tmp_path, wf, content):
+    f = tmp_path / "first.json"
+    if content is not None:
+        _write(f, content)
+    assert replay.with_recorded_first_run(wf, {"monthly_invoice_report": f}).first_run == FIRST
+
+
+def test_recording_only_applies_to_its_own_workflow(tmp_path, conn):
+    other = compile_workflow(conn, sql=SOURCE, name="Other report", intent_key="other_report",
+                             schema_columns=cols, first_run=FIRST, created_at="now")
+    f = _write(tmp_path / "first.json", RECORDED)
+    assert replay.with_recorded_first_run(other, {"monthly_invoice_report": f}).first_run == FIRST
+
+
+def test_default_recording_path_is_the_fixture():
+    assert replay.RECORDED_FIRST_RUNS == {
+        "monthly_invoice_report": ROOT / "fixtures" / "replays" / "monthly_report_first_run.json"}
+
+
+def test_run_route_returns_the_recorded_first_run(tmp_path, monkeypatch):
+    from app import db_target
+    from app.main import app
+
+    f = _write(tmp_path / "first.json", RECORDED)
+    monkeypatch.setattr(replay, "RECORDED_FIRST_RUNS", {"monthly_invoice_report": f})
+    monkeypatch.setattr(db_target, "schema_columns", cols)
+    monkeypatch.setattr(db_target, "run_select", lambda sql, params: (
+        ["status", "invoices", "total"], [["paid", 500, 1.0]]))
+    with TestClient(app) as client:
+        compile_workflow(app.state.db, sql=SOURCE, name="Monthly invoice report",
+                         intent_key="monthly_invoice_report", schema_columns=cols,
+                         first_run=FIRST, created_at="now")
+        listed = client.get("/api/workflows").json()["workflows"]
+        w = next(w for w in listed if w["intent_key"] == "monthly_invoice_report")
+        assert w["first_run"] == RECORDED
+        r = client.post(f"/api/workflows/{w['id']}/run", json={"params": {"month": "2026-10"}})
+        assert r.status_code == 200, r.text
+        assert r.json()["first_run"] == RECORDED
+        assert r.json()["metrics"]["llm_calls"] == 0
