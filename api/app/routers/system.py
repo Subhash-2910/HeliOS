@@ -1,4 +1,6 @@
-"""Health, keys, policy."""
+"""Health, keys, policy, LLM calls."""
+
+import json
 
 import psycopg
 from fastapi import APIRouter, Request
@@ -8,7 +10,8 @@ from app.config import settings
 from app.errors import ApiError
 from app.eye import policy as eye_policy
 from app.schemas import (
-    CreateKeyRequest, CreateKeyResponse, HealthCounts, HealthResponse, PolicyResponse, UpdatePolicyRequest,
+    CreateKeyRequest, CreateKeyResponse, HealthCounts, HealthResponse, LlmCallsResponse, LlmCallSummary,
+    PolicyResponse, UpdatePolicyRequest,
 )
 
 router = APIRouter(prefix="/api", tags=["system"])
@@ -45,3 +48,20 @@ async def put_policy(request: Request, body: UpdatePolicyRequest) -> PolicyRespo
     if changed:
         audit.append(conn, "user", "policy.updated", None, {"changed": changed})
     return PolicyResponse.model_validate(policy.as_dict())
+
+
+@router.get("/llm-calls")
+async def llm_calls(request: Request, session_id: str | None = None, limit: int = 50) -> LlmCallsResponse:
+    """Outbound inspector: every LLM call with the exact redacted payload that left the
+    machine and the vault tokens in it. Newest first."""
+    conn = request.app.state.db
+    where, args = ("WHERE session_id = ?", [session_id]) if session_id else ("", [])
+    rows = conn.execute(f"SELECT * FROM llm_calls {where} ORDER BY created_at DESC LIMIT ?",
+                        [*args, max(1, min(limit, 200))]).fetchall()
+    return LlmCallsResponse(calls=[LlmCallSummary(
+        id=r["id"], provider=r["provider"], model=r["model"], input_tokens=r["input_tokens"] or 0,
+        output_tokens=r["output_tokens"] or 0, cost_inr=r["cost_inr"] or 0.0,
+        duration_ms=r["duration_ms"] or 0, session_id=r["session_id"],
+        payload_redacted=json.loads(r["payload_redacted"]) if r["payload_redacted"] else None,
+        tokens_used=json.loads(r["tokens_used"]) if r["tokens_used"] else [],
+        created_at=r["created_at"]) for r in rows])
