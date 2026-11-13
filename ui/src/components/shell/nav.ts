@@ -3,6 +3,7 @@ import {
   ClockCounterClockwise,
   Detective,
   Eye,
+  UsersThree,
   FlowArrow,
   GridFour,
   House,
@@ -26,6 +27,7 @@ export const DEMO_SCREENS: readonly ScreenLink[] = [
   { id: "knowledge", label: "Knowledge", path: "/knowledge", icon: Books },
   { id: "agent", label: "Agent", path: "/agent", icon: Robot },
   { id: "interceptor", label: "Interceptor", path: "/interceptor", icon: Eye },
+  { id: "agents", label: "Agents", path: "/agents", icon: UsersThree },
   { id: "workflows", label: "Workflows", path: "/workflows", icon: FlowArrow },
   { id: "scoreboard", label: "Scoreboard", path: "/scoreboard", icon: GridFour },
 ];

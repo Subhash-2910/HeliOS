@@ -5,6 +5,7 @@ import { BigNumber } from "@/components/BigNumber";
 import { EmptyState } from "@/components/EmptyState";
 import { type PlainColumn, PlainTable } from "@/components/PlainTable";
 import { Pane } from "@/components/shell/TwoPane";
+import { IncidentsSection } from "@/components/suite/IncidentsSection";
 import { ChainSeal } from "@/components/suite/ChainSeal";
 import { ScoreboardGrid, type SuiteCase, usePacedCount } from "@/components/suite/ScoreboardGrid";
 import { isCorrect } from "@/components/suite/SuiteTile";
@@ -160,6 +161,7 @@ export function Scoreboard() {
         )}
       </section>
 
+      <div className="grid min-h-0 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
       <Pane title="Why each one was held or passed" meta={hasData ? formatNumber(revealed.length) : undefined}>
         {revealed.length > 0 ? (
           <PlainTable
@@ -173,6 +175,8 @@ export function Scoreboard() {
           <EmptyState icon={GridFour} title="No cases to show" className="m-4" />
         )}
       </Pane>
+      <IncidentsSection />
+      </div>
     </div>
   );
 }

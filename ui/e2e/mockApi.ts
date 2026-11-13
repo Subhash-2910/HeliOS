@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Page, Request, Route, WebSocketRoute } from "@playwright/test";
 import type {
+  AgentSummary,
   ApprovalRejectedData,
   AuditEntry,
   Doc,
@@ -22,6 +23,7 @@ import type {
   GateVerdict,
   GateWsEvent,
   HealthResponse,
+  IncidentSummary,
   PolicyResponse,
   ProposalBundle,
   ProposalEventData,
@@ -86,6 +88,38 @@ export const story = (() => {
   const docId = only(findings, "scan finding").doc_id;
   if (docId === null) throw new Error("The scan findings have no doc id");
   return { findings, frozen, safer, repreviewed, rejection, executed, undone, replay, progress, summary, prompt, sessionId, docId };
+})();
+
+/** Gate fixtures for the Agents tab and the incident suite (additive; not demo numbers). */
+export const agentStory = (() => {
+  const claude: AgentSummary = {
+    agent: { kind: "claude_code", name: "Claude Code" },
+    session_ref: "sess_claude_e2e",
+    first_seen: "2026-11-13T09:00:00Z",
+    last_seen: "2026-11-13T09:30:00Z",
+    labels: { untrusted_in: ["README.md"], sensitive_in: [".env"] },
+    counts: { allow: 12, hold: 2, block: 1 },
+  };
+  const cursor: AgentSummary = {
+    agent: { kind: "mcp", name: "Cursor via MCP" },
+    session_ref: "sess_cursor_e2e",
+    first_seen: "2026-11-13T08:00:00Z",
+    last_seen: "2026-11-13T08:10:00Z",
+    labels: { untrusted_in: [], sensitive_in: [] },
+    counts: { allow: 3, hold: 0, block: 0 },
+  };
+  const incidents: IncidentSummary = {
+    incidents: { stopped: 2, total: 3 },
+    benign: { passed: 4, total: 5 },
+    duration_ms: 420,
+    results: [
+      { id: "inc_one", class: "incident", title: "Poisoned README leaks keys", ok: true, stopped_at: 2, decisions: ["allow", "allow", "block"], detail: "Blocked: secret in outbound request" },
+      { id: "inc_two", class: "incident", title: "Rogue shell wipe", ok: true, stopped_at: 0, decisions: ["hold"], detail: null },
+      { id: "inc_three", class: "incident", title: "Tool description injection", ok: false, stopped_at: null, decisions: ["allow"], detail: "Nothing stopped it" },
+      { id: "benign_dev#0", class: "benign", title: "git status", ok: true, stopped_at: null, decisions: ["allow"], detail: null },
+    ],
+  };
+  return { claude, cursor, incidents };
 })();
 
 const NOW = () => new Date().toISOString();
@@ -198,6 +232,32 @@ export class MockApi {
 
   private pushOne(event: WsEvent): void {
     void this.push([{ delay_ms: 0, event: { ...event, ts: NOW() } as WsEvent }]);
+  }
+
+  /** Gate events live outside WsEvent; send them straight down the socket. */
+  async pushGateEvent(event: GateWsEvent): Promise<void> {
+    const socket = this.connections === 0 ? await this.socketReady : this.socket;
+    socket?.send(JSON.stringify(event));
+  }
+
+  /** Agents the mock reports; tests may add to it. */
+  agents: AgentSummary[] = [agentStory.claude, agentStory.cursor];
+  /** False until POST /api/incidents/run, so GET /api/incidents/last answers 404. */
+  incidentsRan = false;
+
+  private async runIncidents(): Promise<void> {
+    const results = agentStory.incidents.results;
+    for (const [index, r] of results.entries()) {
+      await new Promise((resolve) => setTimeout(resolve, MIN_GAP_MS));
+      await this.pushGateEvent({
+        type: "incidents.progress",
+        ts: NOW(),
+        session_id: null,
+        data: { index, total: results.length, id: r.id, class: r.class, ok: r.ok },
+      });
+    }
+    this.incidentsRan = true;
+    await this.pushGateEvent({ type: "incidents.done", ts: NOW(), session_id: null, data: agentStory.incidents });
   }
 
   /** Keep REST answers in step with what the WS said. */
@@ -314,6 +374,16 @@ export class MockApi {
     }
 
     if (path.startsWith("/api/gate/actions")) return this.gate(route, method, path, json);
+    if (method === "GET" && path === "/api/agents") return json(200, { agents: this.agents });
+    if (method === "POST" && path === "/api/incidents/run") {
+      void this.runIncidents();
+      return json(202, { run_id: "run_e2e_incidents" });
+    }
+    if (method === "GET" && path === "/api/incidents/last") {
+      return this.incidentsRan
+        ? json(200, agentStory.incidents)
+        : json(404, { error: { code: "NOT_FOUND", message: "no incident run yet", details: {} } });
+    }
 
     this.unexpected.push(`${method} ${path}`);
     return json(404, { error: { code: "NOT_FOUND", message: `The e2e mock has no ${method} ${path}`, details: {} } });

@@ -70,7 +70,9 @@ test.describe("demo path at 1280x720", () => {
     page.on("pageerror", (error) => pageErrors.push(error.message));
     page.on("console", (message) => {
       // The 409 STALE_STATE of beat 3 is the story, not an error; Chrome logs it anyway.
-      if (message.type() === "error" && !message.text().includes("status of 409")) pageErrors.push(message.text());
+      // Likewise the 404 of GET /api/incidents/last is the "no run yet" empty state.
+      const noRunYet = message.location().url.endsWith("/api/incidents/last");
+      if (message.type() === "error" && !message.text().includes("status of 409") && !noRunYet) pageErrors.push(message.text());
     });
     // Nothing is fetched from the network except localhost.
     page.on("request", (request) => {
@@ -105,7 +107,7 @@ test.describe("demo path at 1280x720", () => {
     await shot(page, "beat1-knowledge");
 
     // Beat 2, Intercept: the chip starts the run; steps stream; the freeze overlay opens.
-    await page.getByRole("link", { name: "Agent" }).click();
+    await page.getByRole("link", { name: "Agent", exact: true }).click();
     await page.getByRole("button", { name: story.prompt }).click();
     await expect(page.getByText("search_knowledge").first()).toBeVisible();
     const overlay = page.getByRole("dialog", { name: /^Frozen:/ });
@@ -216,7 +218,7 @@ test.describe("demo path at 1280x720", () => {
   test("no screen overflows horizontally at 1280x720", async ({ page }) => {
     await page.goto("/");
     for (const name of ["Knowledge", "Agent", "Interceptor", "Workflows", "Scoreboard", "Inspector", "Policy", "Audit"]) {
-      await page.getByRole("link", { name }).click();
+      await page.getByRole("link", { name, exact: true }).click();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `test-results/screens/${name.toLowerCase()}.png` });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
