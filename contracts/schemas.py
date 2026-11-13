@@ -700,7 +700,8 @@ WsEvent = Annotated[
 # Additive: nothing above changes meaning. IDs: act_ (gate actions), lbl_ (labels).
 # ---------------------------------------------------------------------------
 
-ActionKind = Literal["sql", "shell", "file_read", "file_write", "file_delete", "http", "mcp"]
+# "other": agent-internal tools (TodoWrite, Task, Skill) with no outside effect.
+ActionKind = Literal["sql", "shell", "file_read", "file_write", "file_delete", "http", "mcp", "other"]
 GateDecision = Literal["allow", "hold", "block"]
 AgentKind = Literal["claude_code", "mcp", "helios"]
 GateCategory = Literal["sql", "files", "shell", "leak", "mcp_tool", "other"]
