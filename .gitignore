@@ -1,0 +1,30 @@
+# runtime state
+data/
+*.sqlite-wal
+*.sqlite-shm
+
+# env / secrets
+.env
+!.env.example
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+ui/dist/
+playwright-report/
+test-results/
+
+# os / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Claude Code agent worktrees
+.claude/worktrees/
