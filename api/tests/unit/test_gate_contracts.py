@@ -76,6 +76,11 @@ def test_request_rejects_unknown_kind() -> None:
         s.GateRequest.model_validate({**REQUEST, "kind": "email"})
 
 
+def test_request_accepts_other_kind_for_agent_internal_tools() -> None:
+    req = s.GateRequest.model_validate({**REQUEST, "tool": "TodoWrite", "kind": "other", "args": {}})
+    assert req.kind == "other"
+
+
 def test_action_and_summaries() -> None:
     action = s.GateAction.model_validate(
         {"verdict": VERDICT, "request": REQUEST, "status": "held", "created_at": "2030-01-01T00:00:00Z"})

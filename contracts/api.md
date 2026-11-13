@@ -152,6 +152,9 @@ Verdicts come from fixed rules only. Types are in the "Gate" section of `schemas
 
 Rules:
 
+- `kind: "other"` is for agent-internal tools with no outside effect (Claude Code's `TodoWrite`,
+  `Task`, `Agent`, `Skill`, `ToolSearch`, `AskUserQuestion`, `ExitPlanMode`). The engine allows the
+  known ones and holds any other tool it cannot classify (`TOO_COMPLEX`).
 - `decision` is `allow`, `hold` or `block`. `hold` carries `action_hash` and `expires_at`;
   the others have them `null`.
 - SQL actions (`kind: "sql"`, or SQL found inside a shell command or an MCP tool) go to the Eye.

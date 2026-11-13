@@ -622,7 +622,8 @@ export type ActionKind =
   | "file_write"
   | "file_delete"
   | "http"
-  | "mcp";
+  | "mcp"
+  | "other"; // agent-internal tools (TodoWrite, Task, Skill): no outside effect
 export type GateDecision = "allow" | "hold" | "block";
 export type AgentKind = "claude_code" | "mcp" | "helios";
 export type GateCategory = "sql" | "files" | "shell" | "leak" | "mcp_tool" | "other";
