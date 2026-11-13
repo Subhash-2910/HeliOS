@@ -291,6 +291,8 @@ interface ProposalState {
   /** The execution an undo is running for. */
   undoingId: string | null;
   undoFailures: Record<string, UndoFailure>;
+  /** Executions this tab knows are undone, including ones it only knows from the audit log. */
+  undoneIds: Record<string, true>;
   /** The proposal a fresh preview is being fetched for. */
   previewingId: string | null;
   /** The proposal being signed and sent for approval. */
@@ -309,6 +311,8 @@ interface ProposalState {
   clearRejection: () => void;
   /** Undo one execution. A failure lands in `undoFailures`; it never throws. */
   undo: (executionId: string) => Promise<void>;
+  /** Fetch GET /api/executions (newest first) and merge it into `executions`. */
+  loadExecutions: () => Promise<void>;
   /** After a rejection: a fresh dry run, action hash and approval window. */
   repreview: (proposalId: string) => Promise<void>;
   /**
@@ -323,9 +327,10 @@ function markUndone(
   state: ProposalState,
   executionId: string,
   restored: Record<string, number> | null,
-): Pick<ProposalState, "executions" | "restored"> {
+): Pick<ProposalState, "executions" | "restored" | "undoneIds"> {
   const execution = state.executions[executionId];
   return {
+    undoneIds: { ...state.undoneIds, [executionId]: true },
     executions: execution
       ? { ...state.executions, [executionId]: { ...execution, status: "undone" } }
       : state.executions,
@@ -345,6 +350,7 @@ export const useProposalStore = create<ProposalState>((set, get) => ({
   restored: {},
   undoingId: null,
   undoFailures: {},
+  undoneIds: {},
   previewingId: null,
   approvingId: null,
   signatures: {},
@@ -409,6 +415,18 @@ export const useProposalStore = create<ProposalState>((set, get) => ({
       // undo.completed carries the counts too; this covers a dropped socket.
       void useSystemStore.getState().loadHealth();
     }
+  },
+  loadExecutions: async () => {
+    const { executions } = await api.listExecutions(undefined, { silent: true });
+    set((state) => {
+      const merged = { ...state.executions };
+      const undoneIds = { ...state.undoneIds };
+      for (const execution of executions) {
+        merged[execution.id] = execution;
+        if (execution.status === "undone") undoneIds[execution.id] = true;
+      }
+      return { executions: merged, undoneIds };
+    });
   },
   repreview: async (proposalId) => {
     if (get().previewingId !== null) return;
@@ -599,26 +617,95 @@ export const useSuiteStore = create<SuiteState>((set) => ({
 // audit
 // ---------------------------------------------------------------------------
 
+/** Entries per request to GET /api/audit. */
+export const AUDIT_PAGE_SIZE = 100;
+/** Safety stop for `loadTo`: at most this many older pages in one go. */
+const AUDIT_MAX_PAGES = 50;
+
 interface AuditState {
+  /** Loaded entries, newest first. Older pages are appended by `loadMore`. */
   entries: AuditEntry[];
+  /** True while entries older than the loaded ones exist. */
+  hasMore: boolean;
+  loadingMore: boolean;
   verify: AuditVerifyResponse | null;
   verifying: boolean;
   /** Newest entry announced over the WS; a cue to reload the table. */
   lastAppended: AuditAppendedData | null;
+  /** Fetch the newest page and merge it into what is loaded. */
   load: (limit?: number) => Promise<void>;
+  /** Fetch the next older page (`?before=` the oldest loaded seq). */
+  loadMore: () => Promise<void>;
+  /** Load older pages until the entry with this seq is loaded. */
+  loadTo: (seq: number) => Promise<void>;
   runVerify: () => Promise<AuditVerifyResponse>;
   /** Re-verify without the "Verifying" state, so the chip does not flicker on every entry. */
   refreshVerify: () => Promise<void>;
 }
 
-export const useAuditStore = create<AuditState>((set) => ({
+/**
+ * Merge a newest-first page into the loaded entries. If the page disagrees
+ * with what is loaded (same seq with another hash, or a lower newest seq), the
+ * log was replaced by `reset`: start again from the page.
+ */
+function mergeAudit(loaded: AuditEntry[], page: AuditEntry[]): AuditEntry[] {
+  const bySeq = new Map(loaded.map((entry) => [entry.seq, entry]));
+  const newestLoaded = loaded[0]?.seq ?? 0;
+  const newestPage = page[0]?.seq ?? newestLoaded;
+  const replaced =
+    newestPage < newestLoaded ||
+    page.some((entry) => {
+      const known = bySeq.get(entry.seq);
+      return known !== undefined && known.entry_hash !== entry.entry_hash;
+    });
+  if (replaced) return [...page].sort((a, b) => b.seq - a.seq);
+  for (const entry of page) bySeq.set(entry.seq, entry);
+  return [...bySeq.values()].sort((a, b) => b.seq - a.seq);
+}
+
+/** The chain starts at seq 1, so a higher seq at the tail means older pages exist. */
+function olderExist(entries: AuditEntry[]): boolean {
+  const oldest = entries.at(-1)?.seq;
+  return oldest !== undefined && oldest > 1;
+}
+
+export const useAuditStore = create<AuditState>((set, get) => ({
   entries: [],
+  hasMore: false,
+  loadingMore: false,
   verify: null,
   verifying: false,
   lastAppended: null,
-  load: async (limit) => {
-    const { entries } = await api.listAudit(limit === undefined ? {} : { limit });
-    set({ entries });
+  load: async (limit = AUDIT_PAGE_SIZE) => {
+    const { entries: page } = await api.listAudit({ limit });
+    set((state) => {
+      const entries = mergeAudit(state.entries, page);
+      return { entries, hasMore: olderExist(entries) };
+    });
+  },
+  loadMore: async () => {
+    const before = get().entries.at(-1)?.seq;
+    if (before === undefined || get().loadingMore || !get().hasMore) return;
+    set({ loadingMore: true });
+    try {
+      const { entries: page } = await api.listAudit({ limit: AUDIT_PAGE_SIZE, before });
+      set((state) => {
+        const entries = [...state.entries, ...page.filter((entry) => entry.seq < before)].sort(
+          (a, b) => b.seq - a.seq,
+        );
+        // An empty page ends the paging even if seq 1 never shows up.
+        return { entries, hasMore: page.length > 0 && olderExist(entries) };
+      });
+    } finally {
+      set({ loadingMore: false });
+    }
+  },
+  loadTo: async (seq) => {
+    for (let page = 0; page < AUDIT_MAX_PAGES; page += 1) {
+      const oldest = get().entries.at(-1)?.seq;
+      if (oldest === undefined || oldest <= seq || !get().hasMore) return;
+      await get().loadMore();
+    }
   },
   runVerify: async () => {
     set({ verifying: true });
@@ -730,6 +817,7 @@ function applyEvent(event: WsEvent): void {
         const execution = s.executions[executionId];
         return {
           lastUndo: event.data,
+          undoneIds: { ...s.undoneIds, [executionId]: true },
           restored: { ...s.restored, [executionId]: event.data.restored },
           executions: execution
             ? { ...s.executions, [executionId]: { ...execution, status: "undone" } }
@@ -833,6 +921,7 @@ function resetProposals(): void {
     restored: {},
     undoingId: null,
     undoFailures: {},
+    undoneIds: {},
     previewingId: null,
     approvingId: null,
     signatures: {},
