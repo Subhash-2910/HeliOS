@@ -1,0 +1,61 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 657 >>
+stream
+BT
+/F2 16 Tf
+72 760 Td
+(Customer Data Handling Policy v1.2) Tj
+/F1 11 Tf
+0 -30 Td
+(1. A customer is unique by email address, compared case-insensitively.) Tj
+0 -18 Td
+(2. When duplicates exist, keep the earliest record and remove later ones.) Tj
+0 -18 Td
+(3. Never delete a customer record that has orders. Merge instead.) Tj
+0 -18 Td
+(4. Bulk changes affecting more than 1% of a table need written approval.) Tj
+0 -18 Td
+(5. PAN, phone and email are personal data under the DPDP Act and must not) Tj
+0 -18 Td
+(   be sent to external services in clear text.) Tj
+0 -18 Td
+(6. Schema changes \(DROP, TRUNCATE, ALTER\) always need DBA approval.) Tj
+0 -18 Td
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<< /Title (Customer Data Handling Policy v1.2) /Producer (HeliOS seed) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000965 00000 n 
+0000001062 00000 n 
+0000001164 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+1253
+%%EOF
