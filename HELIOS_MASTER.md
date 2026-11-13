@@ -1,6 +1,6 @@
 # HELIOS_MASTER.md
 
-Single source of truth for building, demoing and pitching HeliOS at COLOSSUS 3.0 (Open Innovation track). Written Tue Nov 10, 2026. Claude Code builds from this file plus `contracts/`.
+Single source of truth for building, demoing and pitching HeliOS at COLOSSUS 3.0 (Open Innovation track). Claude Code builds from this file plus `contracts/`.
 
 **Team:** Niranjan, Subhash, Rohan (Claude Pro, Claude Code), Sagar (Antigravity; design, deck, video, presentation).
 
@@ -34,7 +34,7 @@ The team made these decisions after the prompt was written. Where the prompt dis
 4. **Feature freeze at 5:00 AM Nov 14.** After that: bug fixes on the demo path, rehearsals, backup video. Nothing else.
 5. **Never demo anything not on the P0 list.** P1 items are for Q&A only if they are green.
 6. **Numbers on screen come from the database, never from constants.** If a number is wrong, fix the seed or the query, not the UI.
-7. **Contracts first.** `contracts/` is frozen on Nov 12. A contract change needs all three coders to agree and touches both API and UI in one PR.
+7. **Contracts first.** `contracts/` is frozen. A contract change needs all three coders to agree and touches both API and UI in one PR.
 8. **`python helios.py reset` after every run-through.** Never start a rehearsal or the demo from a dirty state.
 9. **Honesty on stage.** REPLAY mode is labelled on screen and said out loud. Built vs vision is stated plainly.
 10. **Checkpoints beat ambition.** If a checkpoint (2:00 PM, 7:30 PM, midnight) is red, stop new work and fix it; apply the cut list.
@@ -328,7 +328,7 @@ sequenceDiagram
 
 `python helios.py up` starts Compose, waits for Postgres, seeds if `helios_seed` is missing, then starts API and UI. `helios.py` is a small cross-platform Python task runner (commands: `up`, `down`, `reset`, `seed`, `test`, `smoke`, `suite`). **[ASSUMPTION]** all coding laptops have Docker Desktop, Python 3.12, Node 22 LTS and at least 16 GB RAM.
 
-Versions: Python 3.12, Node 22 LTS, Postgres 16. Python deps managed with `uv`, UI deps with `pnpm`; commit both lockfiles on Nov 10 and do not upgrade afterwards. UI scaffold: whatever `pnpm create vite` (React + TypeScript) and `shadcn init` produce on Nov 10, then locked.
+Versions: Python 3.12, Node 22 LTS, Postgres 16. Python deps managed with `uv`, UI deps with `pnpm`; commit both lockfiles and do not upgrade afterwards. UI scaffold: whatever `pnpm create vite` (React + TypeScript) and `shadcn init` produce on Nov 10, then locked.
 
 ### 3.6 Monorepo tree
 
@@ -385,7 +385,7 @@ helios/
 
 ---
 
-## Section 4: Contracts (freeze by Nov 12)
+## Section 4: Contracts (frozen)
 
 ### 4.1 App store DDL (SQLite, `data/helios.sqlite`)
 
@@ -1009,7 +1009,7 @@ Direction: **"Sunset, not synthwave".** Gold and ember carry the brand; pink and
 | `--ok` | `#2BD67B` | Outcome states: passed, restored, verified, safe result |
 | `--danger` | `#FF4D5E` | Frozen, rejected, top of the risk ramp |
 
-Token names are fixed; only the values changed from the earlier purple palette. Test the palette on a projector on Thursday Nov 12.
+Token names are fixed; only the values changed from the earlier purple palette. Test the palette on a projector.
 
 - **Type:** Barlow for UI (same as the deck), Space Grotesk for big numbers and headings, JetBrains Mono for SQL, hashes and tokens. Fonts are bundled with `@fontsource`, never loaded from a CDN.
 - **Labels and stamps:** Barlow Condensed, uppercase, for chips and the FROZEN / REJECTED / RESTORED / VERIFIED stamps. Slight italic is allowed on stamps (sunset game-poster mood, no game IP).
@@ -1379,7 +1379,7 @@ counts are unchanged afterwards.
 
 ### 9.3 Usage-limit strategy for Claude Pro
 
-**[ASSUMPTION]** Pro limits work on a rolling 5-hour window per account, with a separate, tighter allowance for Fable. Check each account's usage view on Nov 10.
+**[ASSUMPTION]** Pro limits work on a rolling 5-hour window per account, with a separate, tighter allowance for Fable. Check each account's usage view.
 
 - **Model routing:** Fable for the freeze screen, the approval and rejection states, and any bug that has resisted two attempts. The default mid-tier model for module implementation from a task prompt. The small fast model for tests, fixtures, boilerplate and renames.
 - **Small contexts:** one module per session; `/clear` between tasks; reference `contracts/*.md` by path instead of pasting; never paste this whole document into a session, point at the section number.
@@ -1474,7 +1474,7 @@ Why each side lands where it should under the Section 4.7 formula: D01, D02, D05
 |---|---|---|
 | Venue Wi-Fi dies | Nothing on stage needs it; `health.mode` shows `replay` | None needed. LIVE demos in Q&A are skipped |
 | LLM API rate-limited or slow | Provider timeout at 20 s, toast suggests REPLAY | Stage runs REPLAY by default |
-| Ollama too slow on our laptops | Measured on Nov 12 if attempted | Ollama is P2 and first on the cut list |
+| Ollama too slow on our laptops | Measure if attempted | Ollama is P2 and first on the cut list |
 | Postgres container will not start | `helios.py up` health check fails within 30 s | `docker compose down -v`, `up`, `seed` (about 60 s); second laptop is already running |
 | Laptop crashes or freezes | Visible | Second laptop on the same tag, already `reset`, plugged into power; swap HDMI |
 | Projector resolution breaks layout | Checked at 11:30 and again at 8:30 | Layout is designed for 1280×720; browser zoom preset saved; never use mirrored 4K |
@@ -1577,7 +1577,7 @@ Accuracy notes for the hook: PocketOS's founder reported that a Cursor agent del
 | 6 | Cascade or undo logic wrong in a corner case | Medium | High | Unit tests for cascade undo, table digest check in smoke, undo conflicts abort cleanly |
 | 7 | Pre-build judged as too much | Low | High | Foundations only, organiser confirmation in writing, honest commit history |
 | 8 | Presenter exhausted | Medium | Medium | Sagar sleeps 23:45 to 04:30; driver sleeps 02:30 to 04:45 |
-| 9 | No working LLM key for LIVE mode | Medium | Low | Key arranged on Nov 10; stage does not need it; replay can be marked SIMULATED |
+| 9 | No working LLM key for LIVE mode | Medium | Low | Key arranged in advance; stage does not need it; replay can be marked SIMULATED |
 | 10 | Projector or resolution problem | Medium | Medium | 1280×720 design target, check at 11:30 and 8:30, zoom preset |
 
 ### 13.2 Decision log

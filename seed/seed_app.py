@@ -1,6 +1,6 @@
 """Build seed/app_seed.sqlite: the app store's starting state (HELIOS_MASTER.md 2.3).
 
-Pre-build scope: schema, default policy, and the demo workflow definition.
+Scope: schema, default policy, and the demo workflow definition.
 Also seeded: indexed schema, policy and tickets docs from fixtures/uploads.
 Added later by their owners: the audit genesis entry, the demo browser public key, and the recorded
 first-run metrics for the workflow (from the LIVE run).

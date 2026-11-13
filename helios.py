@@ -13,7 +13,7 @@ Usage: python helios.py <command>
   doctor  Check this laptop is ready to code on and to demo from (changes nothing)
 
 Pieces that do not exist yet (API, UI, seed scripts) are skipped with a
-message, so the runner works from day one of the pre-build.
+message, so the runner works from day one.
 """
 
 from __future__ import annotations
@@ -180,7 +180,7 @@ def cmd_seed() -> None:
         log("running seed/seed_demo.py (builds helios_demo, EXPECTED.json, helios_seed template)")
         run([*python_cmd(), str(seed_demo)], env=env)
     else:
-        log("seed/seed_demo.py not written yet (PB2, Subhash); skipping target DB")
+        log("seed/seed_demo.py not written yet; skipping target DB")
     seed_app = SEED_DIR / "seed_app.py"
     if seed_app.exists():
         log("running seed/seed_app.py")
@@ -247,7 +247,7 @@ def cmd_up() -> None:
         cmd = [*python_cmd(), "-m", "uvicorn", "app.main:app", "--port", "8000"]
         procs.append(subprocess.Popen([shutil.which(cmd[0]) or cmd[0], *cmd[1:]], cwd=API_DIR, env=env))
     else:
-        log("api/app/main.py not written yet (PB3); skipping API")
+        log("api/app/main.py not written yet; skipping API")
 
     if (UI_DIR / "package.json").exists():
         pnpm = shutil.which("pnpm")
@@ -260,7 +260,7 @@ def cmd_up() -> None:
             procs.append(subprocess.Popen([pnpm, "dev", "--port", "5173", "--strictPort"],
                                           cwd=UI_DIR, env=env))
     else:
-        log("ui/package.json not written yet (PB4); skipping UI")
+        log("ui/package.json not written yet; skipping UI")
 
     log(f"health: {API_URL}/api/health   ui: {UI_URL}")
     print_counts()
@@ -450,7 +450,7 @@ def cmd_doctor() -> None:
             check("HELIOS_DEV", "WARN", "0: the Ctrl+Shift+K chaos hotkey and reset reload are disabled")
     else:
         check(".env", "FAIL", "missing: copy .env.example .env")
-    for rel, owner in (("seed/app_seed.sqlite", "seed_app.py"), ("seed/EXPECTED.json", "PB2"),
+    for rel, owner in (("seed/app_seed.sqlite", "seed_app.py"), ("seed/EXPECTED.json", "seed_demo.py"),
                        ("fixtures/uploads/prod.env", "spec 2.3"),
                        ("fixtures/replays/dedupe_injected.json", "T3"),
                        ("fixtures/attack_suite.json", "Subhash")):
