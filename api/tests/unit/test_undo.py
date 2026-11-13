@@ -220,6 +220,31 @@ def test_undo_session_reverses_every_execution_newest_first(fresh_target: None, 
     assert executor.undo_session(seeded_app, "sess_tainted") == {"undone_executions": [], "restored": {}}
 
 
+
+def test_session_undo_route_restores_the_session_and_reports_it(fresh_target: None,
+                                                                 seeded_app: sqlite3.Connection) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.schemas import SessionUndoResponse
+
+    seed = digests()
+    first = approve_and_run(seeded_app, "UPDATE customers SET city = 'Mangaluru' WHERE id = 10")
+    second = approve_and_run(seeded_app, "DELETE FROM tickets WHERE id = 4002")
+    with TestClient(app) as client:
+        original, app.state.db = app.state.db, seeded_app
+        try:
+            r = client.post("/api/sessions/sess_tainted/undo")
+            missing = client.post("/api/sessions/sess_missing/undo")
+        finally:
+            app.state.db = original
+    assert r.status_code == 200, r.text
+    body = SessionUndoResponse.model_validate(r.json())
+    assert body.undone_executions == [second["id"], first["id"]]
+    assert body.restored == {"tickets": 1, "customers": 1}
+    assert digests() == seed
+    assert missing.status_code == 404 and missing.json()["error"]["code"] == "NOT_FOUND"
+
 # ---------------------------------------------------------------- guards
 
 def test_only_reviewed_pending_or_auto_approved_proposals_execute(fresh_target: None, seeded_app: sqlite3.Connection) -> None:
