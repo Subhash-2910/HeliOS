@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { AUDIT_SCREEN, DEMO_SCREENS, type ScreenLink } from "@/components/shell/nav";
+import { DEMO_SCREENS, type ScreenLink, UTILITY_SCREENS } from "@/components/shell/nav";
 import { formatNumber } from "@/lib/format";
 import { useFrozenCount } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,7 @@ function DockLink({ screen, badge = 0 }: { screen: ScreenLink; badge?: number })
   );
 }
 
-/** Left dock: the five demo screens, then Audit below a divider. */
+/** Left dock: the five demo screens, then Policy and Audit below a divider. */
 export function Dock() {
   const frozen = useFrozenCount();
 
@@ -52,7 +52,9 @@ export function Dock() {
         />
       ))}
       <span className="mx-2 mb-1 mt-auto h-px bg-line" aria-hidden="true" />
-      <DockLink screen={AUDIT_SCREEN} />
+      {UTILITY_SCREENS.map((screen) => (
+        <DockLink key={screen.id} screen={screen} />
+      ))}
     </nav>
   );
 }

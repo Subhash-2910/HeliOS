@@ -7,6 +7,7 @@ import { Agent } from "@/screens/Agent";
 import { AuditUndo } from "@/screens/AuditUndo";
 import { Interceptor } from "@/screens/Interceptor";
 import { Knowledge } from "@/screens/Knowledge";
+import { Policy } from "@/screens/Policy";
 import { Scoreboard } from "@/screens/Scoreboard";
 import { Workflows } from "@/screens/Workflows";
 
@@ -32,6 +33,7 @@ export function App() {
             <Route path="interceptor" element={<Interceptor />} />
             <Route path="workflows" element={<Workflows />} />
             <Route path="scoreboard" element={<Scoreboard />} />
+            <Route path="policy" element={<Policy />} />
             <Route path="audit" element={<AuditUndo />} />
           </Route>
           <Route path="*" element={<Navigate to="/agent" replace />} />
