@@ -11,7 +11,7 @@ from app import audit as audit_log
 from app import errors
 from app.config import settings
 from app.db_app import init_db
-from app.routers import docs
+from app.routers import audit, dev, docs, proposals, system
 from app.ws import hub
 
 
@@ -33,10 +33,12 @@ app.add_middleware(
 )
 errors.install(app)
 
-# Wave 1 (Niranjan): docs. Each owner adds their own router line in their PR:
-#   Subhash: system, audit, proposals, dev   Wave 2: sessions   Wave 3: workflows, suite
-for r in (docs,):
+# Routers that exist so far. Each feature adds its own router here when it lands
+# (sessions with the agent, workflows and suite later).
+for r in (system, docs, proposals, audit):
     app.include_router(r.router)
+if settings.dev:
+    app.include_router(dev.router)
 
 
 @app.websocket("/ws")
