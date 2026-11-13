@@ -1,6 +1,7 @@
 import {
   Books,
   ClockCounterClockwise,
+  Detective,
   Eye,
   FlowArrow,
   GridFour,
@@ -34,6 +35,14 @@ export const AUDIT_SCREEN: ScreenLink = {
   icon: ClockCounterClockwise,
 };
 
+/** Outbound inspector: reachable like Audit, not a demo beat. */
+export const INSPECTOR_SCREEN: ScreenLink = {
+  id: "inspector",
+  label: "Inspector",
+  path: "/inspector",
+  icon: Detective,
+};
+
 /** Risk weights and table sensitivity: a judge and Q&A tool, not a demo beat. */
 export const POLICY_SCREEN: ScreenLink = {
   id: "policy",
@@ -43,7 +52,7 @@ export const POLICY_SCREEN: ScreenLink = {
 };
 
 /** Below the dock's divider, in order. */
-export const UTILITY_SCREENS: readonly ScreenLink[] = [POLICY_SCREEN, AUDIT_SCREEN];
+export const UTILITY_SCREENS: readonly ScreenLink[] = [INSPECTOR_SCREEN, POLICY_SCREEN, AUDIT_SCREEN];
 
 export const ALL_SCREENS: readonly ScreenLink[] = [...DEMO_SCREENS, ...UTILITY_SCREENS];
 

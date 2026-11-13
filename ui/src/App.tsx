@@ -5,6 +5,7 @@ import { Toaster } from "@/components/shell/Toaster";
 import { type ReducedMotionSetting, useSettingsStore } from "@/lib/store";
 import { Agent } from "@/screens/Agent";
 import { AuditUndo } from "@/screens/AuditUndo";
+import { Inspector } from "@/screens/Inspector";
 import { Interceptor } from "@/screens/Interceptor";
 import { Knowledge } from "@/screens/Knowledge";
 import { Policy } from "@/screens/Policy";
@@ -33,6 +34,7 @@ export function App() {
             <Route path="interceptor" element={<Interceptor />} />
             <Route path="workflows" element={<Workflows />} />
             <Route path="scoreboard" element={<Scoreboard />} />
+            <Route path="inspector" element={<Inspector />} />
             <Route path="policy" element={<Policy />} />
             <Route path="audit" element={<AuditUndo />} />
           </Route>
