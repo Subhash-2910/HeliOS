@@ -101,6 +101,9 @@ CREATE TABLE IF NOT EXISTS mcp_tool_pins (
   visibility TEXT CHECK (visibility IN ('public','private')),
   untrusted_output INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (server, tool));
+CREATE TABLE IF NOT EXISTS mcp_tool_flags (
+  server TEXT NOT NULL, tool TEXT NOT NULL, flag TEXT NOT NULL CHECK (flag IN ('poisoned','changed')),
+  PRIMARY KEY (server, tool));
 """
 
 
