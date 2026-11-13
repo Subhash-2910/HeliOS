@@ -1,43 +1,27 @@
-"""Anthropic provider: reply parsing, redaction before the call, llm_calls logging and failures.
-The SDK client is faked, so no model is ever called and no network is used."""
+"""claude_cli provider: CLI output parsing, transcript rendering, redaction and llm_calls logging.
+subprocess.run is faked, so no model is ever called."""
 
 from __future__ import annotations
 
-import sys
+import json
+import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from app.agent import providers
-from app.agent.providers import AnthropicProvider, ProviderError, from_env
+from app.agent.providers import ClaudeCliProvider, ProviderError, from_env, to_transcript
 from app.agent.tools import TOOL_SCHEMAS
 from app.db_app import init_db
 from app.shield import Shield
 
 
-class FakeClient:
-    """Stands in for anthropic.Anthropic. `reply` is a list of content blocks or an exception."""
-
-    def __init__(self, reply: Any, input_tokens: int = 1502, output_tokens: int = 50) -> None:
-        self.seen: list[dict[str, Any]] = []
-        self.reply, self.usage = reply, SimpleNamespace(input_tokens=input_tokens, output_tokens=output_tokens)
-        self.messages = SimpleNamespace(create=self._create)
-
-    def _create(self, **kw: Any) -> Any:
-        self.seen.append(kw)
-        if isinstance(self.reply, Exception):
-            raise self.reply
-        return SimpleNamespace(content=self.reply, usage=self.usage)
-
-
-def text(t: str) -> SimpleNamespace:
-    return SimpleNamespace(type="text", text=t)
-
-
-def tool_use(name: str, **args: Any) -> SimpleNamespace:
-    return SimpleNamespace(type="tool_use", id="toolu_1", name=name, input=args)
+def _cli_output(structured: dict[str, Any] | None, **extra: Any) -> str:
+    return json.dumps({"type": "result", "subtype": "success", "is_error": False,
+                       "structured_output": structured,
+                       "usage": {"input_tokens": 2, "cache_creation_input_tokens": 1400,
+                                 "cache_read_input_tokens": 100, "output_tokens": 50}, **extra})
 
 
 @pytest.fixture
@@ -49,57 +33,98 @@ def conn(tmp_path: Path):
     return c
 
 
-def make(conn, client: FakeClient) -> AnthropicProvider:
-    p = AnthropicProvider.__new__(AnthropicProvider)  # skip the real SDK client
-    p.conn, p.shield, p.model, p.client = conn, Shield(conn), "claude-test", client
-    return p
+def _fake_run(monkeypatch, stdout: str, returncode: int = 0, stderr: str = "") -> list[dict]:
+    seen: list[dict] = []
+
+    def run(cmd, **kw):
+        seen.append({"cmd": cmd, **kw})
+        return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    return seen
 
 
-def test_tool_call_parsed_and_logged(conn):
-    client = FakeClient([text("Searching."), tool_use("search_knowledge", query="duplicates", k=5)])
-    turn = make(conn, client).complete("sess_1", [{"role": "user", "content": "find duplicates"}],
-                                       list(TOOL_SCHEMAS.values()))
+def test_tool_call_parsed_and_logged(conn, monkeypatch):
+    seen = _fake_run(monkeypatch, _cli_output(
+        {"text": "Searching.", "tool_call": {"name": "search_knowledge",
+                                             "input": {"query": "duplicates", "k": 5}}}))
+    p = ClaudeCliProvider(conn, Shield(conn), "sonnet", "claude")
+    turn = p.complete("sess_1", [{"role": "user", "content": "find duplicates"}],
+                      list(TOOL_SCHEMAS.values()))
     assert turn.text == "Searching."
     assert turn.tool_call is not None and turn.tool_call.name == "search_knowledge"
     assert turn.tool_call.args == {"query": "duplicates", "k": 5}
-    assert turn.usage["tool_use_id"] == "toolu_1"
+    assert turn.usage["tool_use_id"].startswith("toolu_cli_")
     assert turn.usage["input_tokens"] == 1502 and turn.usage["output_tokens"] == 50
     row = conn.execute("SELECT provider, model, input_tokens FROM llm_calls").fetchone()
-    assert tuple(row) == ("anthropic", "claude-test", 1502)
+    assert tuple(row) == ("claude_cli", "sonnet", 1502)
+    cmd = seen[0]["cmd"]
+    assert cmd[cmd.index("--tools") + 1] == ""          # built-in tools off
+    assert "--strict-mcp-config" in cmd and "--json-schema" in cmd
+    assert "search_knowledge" in cmd[cmd.index("--system-prompt") + 1]
 
 
-def test_final_answer_has_no_tool_call(conn):
-    turn = make(conn, FakeClient([text("Done.")])).complete(
+def test_final_answer_has_no_tool_call(conn, monkeypatch):
+    _fake_run(monkeypatch, _cli_output({"text": "Done.", "tool_call": None},
+                                       modelUsage={"claude-sonnet-5-5": {"outputTokens": 50}}))
+    turn = ClaudeCliProvider(conn, Shield(conn), "sonnet", "claude").complete(
         "sess_1", [{"role": "user", "content": "hi"}], [])
     assert turn.tool_call is None and turn.usage["tool_use_id"] is None
+    assert turn.usage["model"] == "claude-sonnet-5-5"  # alias resolved for the replay record
 
 
-def test_outbound_payload_is_redacted(conn):
-    client = FakeClient([text("ok")])
+def test_outbound_payload_is_redacted(conn, monkeypatch):
+    seen = _fake_run(monkeypatch, _cli_output({"text": "ok", "tool_call": None}))
     email = "asha.verma@example.com"
-    make(conn, client).complete("sess_1", [{"role": "user", "content": f"email {email} about it"}], [])
-    assert email not in str(client.seen[0]["messages"])
+    ClaudeCliProvider(conn, Shield(conn), "sonnet", "claude").complete(
+        "sess_1", [{"role": "user", "content": f"email {email} about it"}], [])
+    assert email not in seen[0]["input"]
     assert email not in conn.execute("SELECT payload_redacted FROM llm_calls").fetchone()[0]
 
 
-def test_sdk_failure_raises_provider_error(conn):
-    with pytest.raises(ProviderError, match="anthropic"):
-        make(conn, FakeClient(TimeoutError("timed out"))).complete(
+@pytest.mark.parametrize("stdout,match", [
+    ("not json", "exit 1"),
+    (_cli_output(None, subtype="error_max_structured_output_retries"), "error_max"),
+    (json.dumps({"is_error": True, "subtype": "success", "result": "Not logged in"}), "Not logged in"),
+])
+def test_cli_failures_raise_provider_error(conn, monkeypatch, stdout, match):
+    _fake_run(monkeypatch, stdout, returncode=1)
+    with pytest.raises(ProviderError, match=match):
+        ClaudeCliProvider(conn, Shield(conn), "sonnet", "claude").complete(
             "sess_1", [{"role": "user", "content": "hi"}], [])
 
 
-def test_from_env_needs_model_and_key(conn, monkeypatch):
-    monkeypatch.setitem(sys.modules, "anthropic",
-                        SimpleNamespace(Anthropic=lambda **kw: FakeClient([text("ok")])))
-    monkeypatch.delenv("HELIOS_LLM_MODEL", raising=False)
-    monkeypatch.delenv("HELIOS_LLM_API_KEY", raising=False)
-    with pytest.raises(ProviderError, match="MODEL"):
+def test_timeout_raises_provider_error(conn, monkeypatch):
+    def run(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(ProviderError, match="timed out"):
+        ClaudeCliProvider(conn, Shield(conn), "sonnet", "claude").complete(
+            "sess_1", [{"role": "user", "content": "hi"}], [])
+
+
+def test_transcript_renders_tool_turns():
+    text = to_transcript([
+        {"role": "user", "content": "clean up duplicates"},
+        {"role": "assistant", "content": [
+            {"type": "text", "text": "Looking."},
+            {"type": "tool_use", "id": "t1", "name": "search_knowledge", "input": {"query": "dup"}}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1",
+                                      "content": '{"hits": []}'}]},
+    ])
+    assert text.index("clean up duplicates") < text.index("Looking.") < text.index('{"hits": []}')
+    assert '"name": "search_knowledge"' in text and text.rstrip().endswith("structured response.")
+
+
+def test_from_env_claude_cli(conn, monkeypatch):
+    monkeypatch.setenv("HELIOS_LLM_PROVIDER", "claude_cli")
+    monkeypatch.setenv("HELIOS_LLM_MODEL", "sonnet")
+    monkeypatch.setenv("HELIOS_CLAUDE_BIN", "/opt/claude")
+    p = from_env(conn, Shield(conn))
+    assert isinstance(p, ClaudeCliProvider) and p.binary == "/opt/claude"
+    monkeypatch.setattr(providers, "find_claude_bin", lambda: None)
+    with pytest.raises(ProviderError, match="not found"):
         from_env(conn, Shield(conn))
-    monkeypatch.setenv("HELIOS_LLM_MODEL", "claude-test")
-    with pytest.raises(ProviderError, match="API_KEY"):
-        from_env(conn, Shield(conn))
-    monkeypatch.setenv("HELIOS_LLM_API_KEY", "sk-test")
-    assert isinstance(from_env(conn, Shield(conn)), AnthropicProvider)
 
 
 @pytest.mark.parametrize("value,expected", [("", 20.0), ("300", 300.0), ("soon", 20.0)])
