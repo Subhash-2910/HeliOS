@@ -7,6 +7,7 @@
  * `initRealtime()` wires the WS events into the stores, once.
  */
 import { useReducedMotion } from "framer-motion";
+import { toast } from "sonner";
 import { create } from "zustand";
 import type {
   ApprovalRejectedData,
@@ -33,7 +34,8 @@ import type {
   WorkflowRunResponse,
   WsEvent,
 } from "@contracts/schemas";
-import { api, isApiError } from "@/lib/api";
+import { api, type ApiError, isApiError } from "@/lib/api";
+import { HashMismatchError, registerKey, signApproval } from "@/lib/keys";
 import { redactLocally } from "@/lib/redact";
 import { wsClient, type WsStatus } from "@/lib/ws";
 import { isSpeed, setSpeedMultiplier, type Speed } from "@/theme/motion";
@@ -44,7 +46,7 @@ import { isSpeed, setSpeedMultiplier, type Speed } from "@/theme/motion";
 
 const SETTINGS_KEY = "helios.settings.v1";
 
-/** "system" follows the OS setting; "on" and "off" override it (lab toggle). */
+/** "system" follows the OS setting; "on" and "off" override it. */
 export type ReducedMotionSetting = "system" | "on" | "off";
 export const REDUCED_MOTION_SETTINGS: readonly ReducedMotionSetting[] = ["system", "on", "off"];
 
@@ -117,8 +119,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
 /**
  * Motion settings for a component. Subscribing here re-renders the component
- * when the lab speed changes, so the next animation picks up the new timing.
- * `reduced` follows the OS unless the lab setting overrides it.
+ * when the speed setting changes, so the next animation picks up the new timing.
+ * `reduced` follows the OS unless the settings override it.
  */
 export function useMotionSettings(): { speed: Speed; reduced: boolean } {
   const speed = useSettingsStore((s) => s.speed);
@@ -259,6 +261,19 @@ function toConflicts(value: unknown): UndoConflict[] {
   });
 }
 
+/** An approval that failed for a reason other than a rejection (those show as the banner). */
+export interface ApprovalFailure {
+  code: string;
+  message: string;
+}
+
+const REJECTION_OUTCOME: Partial<Record<ApiError["code"], ApprovalRejectedData["outcome"]>> = {
+  STALE_STATE: "stale_state",
+  EXPIRED: "expired",
+  BAD_SIGNATURE: "bad_signature",
+  HARD_POLICY: "hard_policy",
+};
+
 interface ProposalState {
   byId: Record<string, ProposalRecord>;
   /** The proposal the Interceptor is showing. */
@@ -266,7 +281,7 @@ interface ProposalState {
   /** The proposal the freeze overlay is showing; null when it is closed. */
   overlayId: string | null;
   rejection: ApprovalRejectedData | null;
-  /** The newest rejection, kept after it is resolved so /lab can replay the banner. */
+  /** The newest rejection, kept after it is resolved so the banner can be shown again. */
   lastRejection: ApprovalRejectedData | null;
   executions: Record<string, Execution>;
   lastExecutionId: string | null;
@@ -278,6 +293,11 @@ interface ProposalState {
   undoFailures: Record<string, UndoFailure>;
   /** The proposal a fresh preview is being fetched for. */
   previewingId: string | null;
+  /** The proposal being signed and sent for approval. */
+  approvingId: string | null;
+  /** The signature this browser made for a proposal's current action hash. */
+  signatures: Record<string, string>;
+  approvalFailures: Record<string, ApprovalFailure>;
   put: (record: ProposalRecord, activate?: boolean) => void;
   load: (id: string) => Promise<ProposalRecord>;
   loadMany: (ids: string[]) => Promise<void>;
@@ -291,6 +311,12 @@ interface ProposalState {
   undo: (executionId: string) => Promise<void>;
   /** After a rejection: a fresh dry run, action hash and approval window. */
   repreview: (proposalId: string) => Promise<void>;
+  /**
+   * Sign the proposal's action hash with this browser's key and send it.
+   * Success puts the execution in `executions`; a rejection lands in
+   * `rejection`; anything else in `approvalFailures`. It never throws.
+   */
+  approve: (proposalId: string) => Promise<void>;
 }
 
 function markUndone(
@@ -320,6 +346,9 @@ export const useProposalStore = create<ProposalState>((set, get) => ({
   undoingId: null,
   undoFailures: {},
   previewingId: null,
+  approvingId: null,
+  signatures: {},
+  approvalFailures: {},
   put: (record, activate = false) =>
     set((state) => ({
       byId: { ...state.byId, [record.proposal.id]: record },
@@ -386,14 +415,65 @@ export const useProposalStore = create<ProposalState>((set, get) => ({
     set({ previewingId: proposalId });
     try {
       const record = toRecord(await api.proposalPreview(proposalId));
-      set((state) => ({
-        byId: { ...state.byId, [proposalId]: record },
-        rejection: state.rejection?.proposal_id === proposalId ? null : state.rejection,
-      }));
+      set((state) => {
+        // The old signature was over the old hash; the fresh preview starts clean.
+        const { [proposalId]: _signature, ...signatures } = state.signatures;
+        const { [proposalId]: _failure, ...approvalFailures } = state.approvalFailures;
+        return {
+          byId: { ...state.byId, [proposalId]: record },
+          rejection: state.rejection?.proposal_id === proposalId ? null : state.rejection,
+          signatures,
+          approvalFailures,
+        };
+      });
     } catch {
       // api.ts has shown the toast; the banner stays so the user can try again.
     } finally {
       set({ previewingId: null });
+    }
+  },
+  approve: async (proposalId) => {
+    const pending = get().byId[proposalId]?.pending ?? null;
+    if (pending === null || get().approvingId !== null) return;
+    set((state) => {
+      const { [proposalId]: _failure, ...approvalFailures } = state.approvalFailures;
+      return { approvingId: proposalId, approvalFailures };
+    });
+    const fail = (failure: ApprovalFailure) => {
+      set((state) => ({ approvalFailures: { ...state.approvalFailures, [proposalId]: failure } }));
+      toast.error(failure.code, { id: `approve-${failure.code}`, description: failure.message });
+    };
+    try {
+      const signed = await signApproval(pending);
+      set((state) => ({ signatures: { ...state.signatures, [proposalId]: signed.signature } }));
+      // Rejections show as the banner and other failures as one toast below, so api.ts stays quiet.
+      const { execution } = await api.approveProposal(proposalId, signed, { silent: true });
+      set((state) => ({
+        executions: { ...state.executions, [execution.id]: execution },
+        lastExecutionId: execution.id,
+        rejection: null,
+      }));
+    } catch (error) {
+      const outcome = isApiError(error) ? REJECTION_OUTCOME[error.code] : undefined;
+      if (isApiError(error) && outcome) {
+        // approval.rejected arrives over the WS too; setting it here covers a dropped socket.
+        const rejection: ApprovalRejectedData = {
+          proposal_id: proposalId,
+          outcome,
+          changed_rows: error.changedRows,
+        };
+        set({ rejection, lastRejection: rejection });
+      } else if (isApiError(error)) {
+        fail({ code: error.code, message: error.message });
+      } else if (error instanceof HashMismatchError) {
+        fail({ code: "HASH_MISMATCH", message: error.message });
+      } else {
+        fail({ code: "SIGNING_FAILED", message: "This browser could not sign the approval." });
+      }
+    } finally {
+      set({ approvingId: null });
+      // execution.completed carries the counts too; this covers a dropped socket.
+      void useSystemStore.getState().loadHealth();
     }
   },
 }));
@@ -573,7 +653,7 @@ function scheduleVerify(): void {
 
 function isOpenSession(event: WsEvent): boolean {
   const open = useSessionStore.getState().session;
-  // Before a session is opened (e.g. "Play demo" from /lab) show everything.
+  // Before a session is opened, show everything.
   return open === null || event.session_id === null || event.session_id === open.id;
 }
 
@@ -754,6 +834,9 @@ function resetProposals(): void {
     undoingId: null,
     undoFailures: {},
     previewingId: null,
+    approvingId: null,
+    signatures: {},
+    approvalFailures: {},
   });
 }
 
@@ -778,7 +861,7 @@ export async function runPrompt(text: string): Promise<void> {
 
 /**
  * The frozen original the session produced and its safer alternative, if the
- * store has them. Used by the lab to replay the freeze on live data.
+ * store has them. Used to replay the freeze on live data.
  */
 export function useFrozenPair(): { original: ProposalRecord | null; alternative: ProposalRecord | null } {
   const byId = useProposalStore((s) => s.byId);
@@ -809,4 +892,6 @@ export function initRealtime(): void {
 
   wsClient.connect();
   void useSystemStore.getState().loadHealth();
+  // Register the signing key on every load: `reset` wipes registered keys (§5.5).
+  void registerKey().catch(() => undefined);
 }

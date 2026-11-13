@@ -24,8 +24,8 @@ const COPY: Record<Outcome, { title: string; body: string; canPreview: boolean }
   },
   bad_signature: {
     title: "The signature was not accepted",
-    body: "Nothing was executed. The approval was not signed by a key the API knows.",
-    canPreview: false,
+    body: "Nothing was executed. Run the preview again and sign the current action.",
+    canPreview: true,
   },
   hard_policy: {
     title: "Blocked by policy",
@@ -46,7 +46,7 @@ export interface RejectionBannerProps {
   onRepreview: () => void;
   /** False renders it in place (no slide, shake or stamp animation). */
   animate?: boolean;
-  /** False leaves keyboard focus where it is (the lab cards). */
+  /** False leaves keyboard focus where it is. */
   autoFocus?: boolean;
   className?: string;
 }

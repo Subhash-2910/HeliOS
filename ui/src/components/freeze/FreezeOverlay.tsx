@@ -17,6 +17,7 @@ import { RowPreviewTable } from "@/components/freeze/RowPreviewTable";
 import { ReasonsCard, SaferAlternativeCard } from "@/components/freeze/SaferAlternativeCard";
 import { IndicatorChips } from "@/components/IndicatorChips";
 import { ModeChip } from "@/components/ModeChip";
+import { SigningSummary } from "@/components/freeze/SigningSummary";
 import { SqlBlock } from "@/components/SqlBlock";
 import { Stamp } from "@/components/Stamp";
 import { Tag } from "@/components/Tag";
@@ -48,8 +49,9 @@ export function FreezeOverlay({
   banner,
   result,
   restoredFlash = 0,
+  signing,
 }: FreezeOverlayProps) {
-  const { proposal, report } = record;
+  const { proposal, report, pending } = record;
   const held = isHeld(record);
   const first = useIntro(proposal.id);
   const at = (time: number) => (first && playIntro ? time : 0);
@@ -168,6 +170,15 @@ export function FreezeOverlay({
           className="col-span-2 border-t border-line bg-bg-2 px-6 py-3"
           safe={!held}
           {...(result && onDismiss ? { onDone: onDismiss } : {})}
+          // Without a signing state the button only shows its interaction.
+          canApprove={signing === undefined || pending !== null}
+          {...(signing === undefined ? {} : { signing })}
+          {...(pending
+            ? {
+                signKey: pending.action_hash,
+                summary: <SigningSummary pending={pending} rows={report.direct_rows} table={report.target_table} />,
+              }
+            : {})}
           canUseSafer={alternative !== null}
           onKill={onKill}
           onUseSafer={onUseSafer}
