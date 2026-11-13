@@ -1,0 +1,41 @@
+import { MotionConfig } from "framer-motion";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { DesktopShell } from "@/components/shell/DesktopShell";
+import { Toaster } from "@/components/shell/Toaster";
+import { type ReducedMotionSetting, useSettingsStore } from "@/lib/store";
+import { Agent } from "@/screens/Agent";
+import { AuditUndo } from "@/screens/AuditUndo";
+import { Knowledge } from "@/screens/Knowledge";
+import { Scoreboard } from "@/screens/Scoreboard";
+import { Workflows } from "@/screens/Workflows";
+
+const REDUCED_TO_MOTION_CONFIG: Record<ReducedMotionSetting, "user" | "always" | "never"> = {
+  system: "user",
+  on: "always",
+  off: "never",
+};
+
+export function App() {
+  const reducedMotion = useSettingsStore((s) => s.reducedMotion);
+
+  return (
+    // "always" turns transform animations into plain fades app-wide; "user" follows the OS.
+    <MotionConfig reducedMotion={REDUCED_TO_MOTION_CONFIG[reducedMotion]}>
+      <BrowserRouter>
+        <Routes>
+          {/* Paths match components/shell/nav.ts. */}
+          <Route element={<DesktopShell />}>
+            <Route index element={<Navigate to="/agent" replace />} />
+            <Route path="knowledge" element={<Knowledge />} />
+            <Route path="agent" element={<Agent />} />
+            <Route path="workflows" element={<Workflows />} />
+            <Route path="scoreboard" element={<Scoreboard />} />
+            <Route path="audit" element={<AuditUndo />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/agent" replace />} />
+        </Routes>
+      </BrowserRouter>
+      <Toaster />
+    </MotionConfig>
+  );
+}

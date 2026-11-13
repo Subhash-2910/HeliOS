@@ -1,0 +1,211 @@
+/*
+ * HeliOS design tokens (HELIOS_MASTER.md §6.1, "Sunset, not synthwave").
+ * This is the only file in ui/ that may contain raw colour values.
+ * Token names are fixed; components use them through Tailwind utilities
+ * (bg-bg-1, text-sun-gold, border-line, rounded-card, shadow-glow-brand ...).
+ */
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces and text */
+  --bg-0: #0e0a12;
+  --bg-1: #17121f;
+  --bg-2: #1f1829;
+  --line: #2e2438;
+  --text: #f6f1ff;
+  --text-dim: #a89fbf;
+
+  /* Brand and state */
+  --sun-gold: #f5a524;
+  --sun-orange: #ff6b2c;
+  --sun-pink: #ff2e93;
+  --cyan: #00e5ff;
+  --violet: #a855f7;
+  --ok: #2bd67b;
+  --danger: #ff4d5e;
+
+  /* Risk ramp (sunlight): changes at 0.30 and 0.70, see lib/risk.ts */
+  --risk-low: var(--sun-gold);
+  --risk-mid: var(--sun-orange);
+  --risk-high: var(--danger);
+
+  /* Glows: the only shadows allowed, only on active or critical elements */
+  --glow-brand: 0 0 24px rgba(245, 165, 36, 0.35);
+  --glow-frozen: 0 0 32px rgba(255, 77, 94, 0.45);
+
+  /* shadcn/ui variables, mapped onto the tokens above */
+  --background: var(--bg-0);
+  --foreground: var(--text);
+  --card: var(--bg-2);
+  --card-foreground: var(--text);
+  --popover: var(--bg-1);
+  --popover-foreground: var(--text);
+  --primary: var(--sun-gold);
+  --primary-foreground: var(--bg-0);
+  --secondary: var(--bg-2);
+  --secondary-foreground: var(--text);
+  --muted: var(--bg-1);
+  --muted-foreground: var(--text-dim);
+  --accent: var(--bg-2);
+  --accent-foreground: var(--text);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--sun-gold);
+  --radius: 14px;
+}
+
+/* Drop Tailwind's default palette, shadows, radii and type scale so that only
+   the §6.1 system is available. */
+@theme {
+  --color-*: initial;
+  --shadow-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+  --font-*: initial;
+
+  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
+  --font-label: "Barlow Condensed", "Barlow", ui-sans-serif, sans-serif;
+  --font-display: "Space Grotesk", "Barlow", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  /* Scale: 12, 14, 16, 20, 28, 44, 72 */
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 20px;
+  --text-lg--line-height: 28px;
+  --text-xl: 28px;
+  --text-xl--line-height: 34px;
+  --text-2xl: 44px;
+  --text-2xl--line-height: 48px;
+  --text-3xl: 72px;
+  --text-3xl--line-height: 72px;
+
+  /* Radii: 8 chips, 14 cards, 20 overlay */
+  --radius-chip: 8px;
+  --radius-card: 14px;
+  --radius-overlay: 20px;
+  --radius-full: 9999px;
+}
+
+@theme inline {
+  --color-bg-0: var(--bg-0);
+  --color-bg-1: var(--bg-1);
+  --color-bg-2: var(--bg-2);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-text-dim: var(--text-dim);
+  --color-sun-gold: var(--sun-gold);
+  --color-sun-orange: var(--sun-orange);
+  --color-sun-pink: var(--sun-pink);
+  --color-cyan: var(--cyan);
+  --color-violet: var(--violet);
+  --color-ok: var(--ok);
+  --color-danger: var(--danger);
+  --color-risk-low: var(--risk-low);
+  --color-risk-mid: var(--risk-mid);
+  --color-risk-high: var(--risk-high);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --shadow-glow-brand: var(--glow-brand);
+  --shadow-glow-frozen: var(--glow-frozen);
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+    /* Thin, token-coloured scrollbars everywhere instead of the OS default. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg-0);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 24px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--sun-gold);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--sun-gold) 35%, transparent);
+  }
+}
+
+/* Retro Grid (Magic UI, local copy): the floor lines. Gold verticals, pink
+   horizontals, low opacity. */
+.retro-grid-lines {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--sun-gold) 34%, transparent) 1px,
+      transparent 0
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--sun-pink) 26%, transparent) 1px,
+      transparent 0
+    );
+  background-size: 56px 56px;
+  background-repeat: repeat;
+  animation: retro-grid-scroll calc(18s / var(--motion-speed, 1)) linear infinite;
+}
+
+@keyframes retro-grid-scroll {
+  from {
+    transform: translateY(-50%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+/* Reduced motion: the OS setting, unless the /lab control overrides it
+   (data-reduced-motion on <html>: system | on | off). */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-reduced-motion="off"]) .retro-grid-lines {
+    animation: none;
+  }
+}
+
+html[data-reduced-motion="on"] .retro-grid-lines {
+  animation: none;
+}
