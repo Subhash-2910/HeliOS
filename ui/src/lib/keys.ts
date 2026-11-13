@@ -92,6 +92,15 @@ export async function signPending(pending: PendingApproval): Promise<string> {
   return signActionHash(pending.action_hash, fromBase64Url(secretKey));
 }
 
+/**
+ * Sign a bare action hash with this browser's key (gate actions: the API sends
+ * the hash without a canonical string). Same message format as `signPending`.
+ */
+export async function signHash(actionHash: string): Promise<string> {
+  const { secretKey } = await keyPair();
+  return signActionHash(actionHash, fromBase64Url(secretKey));
+}
+
 /** The body for POST /api/proposals/{id}/approve. */
 export async function signApproval(pending: PendingApproval): Promise<SignedApproval> {
   const signature = await signPending(pending);
