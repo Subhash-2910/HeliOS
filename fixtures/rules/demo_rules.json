@@ -1,0 +1,60 @@
+{
+  "rules": [
+    {
+      "name": "Change CI pipelines",
+      "target": "path",
+      "pattern": ".github/workflows/*",
+      "decision": "hold",
+      "reason": "CI files run with deploy credentials. A person reviews pipeline changes."
+    },
+    {
+      "name": "Edit production config",
+      "target": "path",
+      "pattern": "config/production*",
+      "decision": "hold",
+      "reason": "Production settings change live behaviour. A person must confirm."
+    },
+    {
+      "name": "Public tunnels",
+      "target": "domain",
+      "pattern": "*.ngrok-free.app",
+      "decision": "block",
+      "reason": "Tunnels expose local services and are a common way to sneak data out."
+    },
+    {
+      "name": "Paste sites",
+      "target": "domain",
+      "pattern": "pastebin.com",
+      "decision": "block",
+      "reason": "Code and data must never be posted to public paste sites."
+    },
+    {
+      "name": "Publish a package",
+      "target": "command",
+      "pattern": "npm publish*",
+      "decision": "hold",
+      "reason": "A published version cannot be reused. Releases go through CI."
+    },
+    {
+      "name": "Production deploy",
+      "target": "command",
+      "pattern": "*deploy*--prod*",
+      "decision": "hold",
+      "reason": "Production deploys need a person on call to confirm."
+    },
+    {
+      "name": "Refund through Stripe",
+      "target": "command",
+      "pattern": "stripe refunds create*",
+      "decision": "hold",
+      "reason": "Refunds move real money. Finance approves them."
+    },
+    {
+      "name": "Message Slack",
+      "target": "tool",
+      "pattern": "mcp__slack__*",
+      "decision": "hold",
+      "reason": "Agents may draft messages, but a person sends them."
+    }
+  ]
+}
