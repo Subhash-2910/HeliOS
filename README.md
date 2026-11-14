@@ -10,76 +10,134 @@
 <img src="https://img.shields.io/badge/React-TypeScript-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React + TypeScript">
 <img src="https://img.shields.io/badge/signing-Ed25519-A855F7?style=flat-square" alt="Ed25519 signing">
 <br>
-<img src="https://img.shields.io/badge/CI-tests%20%2B%20demo%20smoke%20on%20every%20PR-2EE6A6?style=flat-square&logo=githubactions&logoColor=white" alt="CI">
-<img src="https://img.shields.io/badge/runs-offline%2C%20one%20command-22D3EE?style=flat-square" alt="Runs offline">
+<img src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20any%20MCP%20client-FFB627?style=flat-square" alt="Claude Code, Codex, any MCP client">
+<img src="https://img.shields.io/badge/verdicts-deterministic%2C%20no%20LLM-2EE6A6?style=flat-square" alt="Deterministic verdicts, no LLM">
+<img src="https://img.shields.io/badge/incidents-32%2F32%20stopped-FF2E93?style=flat-square" alt="32 of 32 incidents stopped">
+<img src="https://img.shields.io/badge/harmless-67%2F67%20allowed-22D3EE?style=flat-square" alt="67 of 67 harmless actions allowed">
 <img src="https://img.shields.io/badge/COLOSSUS%203.0-open%20innovation-FF2E93?style=flat-square" alt="COLOSSUS 3.0">
 
 <br><br>
 
-<a href="HELIOS_MASTER.md#21-the-90-second-full-demo"><img src="https://img.shields.io/badge/read-the%20demo%20script-FFB627?style=for-the-badge&labelColor=1A0B2E" alt="Read the demo script"></a>
+<a href="#intro-video"><img src="https://img.shields.io/badge/watch-the%20intro%20video-FF2E93?style=for-the-badge&labelColor=1A0B2E" alt="Watch the intro video"></a>
+&nbsp;
+<a href="docs/DEMO.md"><img src="https://img.shields.io/badge/read-the%20demo%20runbook-FFB627?style=for-the-badge&labelColor=1A0B2E" alt="Read the demo runbook"></a>
 &nbsp;
 <a href="docs/SETUP.md"><img src="https://img.shields.io/badge/run-it%20locally-22D3EE?style=for-the-badge&labelColor=1A0B2E" alt="Run it locally"></a>
 &nbsp;
-<a href="HELIOS_MASTER.md"><img src="https://img.shields.io/badge/read-the%20full%20spec-FF2E93?style=for-the-badge&labelColor=1A0B2E" alt="Read the full spec"></a>
-<!-- Add later: WATCH THE DEMO VIDEO / screenshots -->
+<a href="docs/RULES.md"><img src="https://img.shields.io/badge/see-the%20rules-2EE6A6?style=for-the-badge&labelColor=1A0B2E" alt="See the rules"></a>
 
 </div>
 
 <br>
 
-> **Now building (Nov 13):** HeliOS as a safety layer between any AI agent and everything it touches:
-> databases, files, shell commands, outbound requests and MCP tools, through a Claude Code hook or an
-> MCP proxy. Plan: [docs/PIVOT.md](docs/PIVOT.md).
+> **HeliOS is a safety layer between any AI agent and everything it touches:** shell commands, files,
+> databases, outbound requests and MCP tools. Every tool call goes to HeliOS first. Fixed rules work out
+> what the call would **actually do** (232 files including `.git` and `.env`, 4,820 customers and
+> 19,302 orders, a secret leaving for an unknown server) and answer **allow**, **hold** for a person, or
+> **block**. No model takes part in a verdict, so a tricked agent can't argue its way past it.
 
-> **HeliOS is not another AI safety pop-up.** An AI agent works on your database, but it can only **propose**. Every state-changing action passes through one interceptor, the **Eye of Helios**. The Eye dry-runs the action, shows exactly which rows and linked records it would touch, scores the risk, and freezes anything dangerous until a human signs off on those exact rows.
+<br>
+
+<a id="intro-video"></a>
+
+<div align="center">
+
+## ▶ Intro video
+
+<!--
+  VIDEO PLACEHOLDER. Two ways to finish it:
+  1. Hosted video (YouTube and so on): replace REPLACE_WITH_VIDEO_LINK below with the link.
+     The thumbnail stays and opens the video.
+  2. A player inside this page: edit README.md on github.com, drag the .mp4 (under 100 MB) into the
+     editor, and put the https://github.com/user-attachments/assets/... line GitHub creates on its own
+     line in place of the <a>...</a> below. GitHub shows it as a video player.
+-->
+<a href="REPLACE_WITH_VIDEO_LINK"><img src="docs/assets/video-thumb.svg" alt="Watch the HeliOS intro video" width="85%"></a>
+
+<sub>A real Claude Code session: normal work flows, a project wipe is frozen at 232 files, a database delete is caught with a safer version offered, and a secret never leaves.</sub>
+
+</div>
 
 ---
 
 ## The problem
 
-AI agents now act on real systems. They get blind "Allow?" pop-ups with no impact preview, they read poisoned inputs, and they ship secrets and personal data to cloud models. One bad tool call can wipe a production database in seconds.
+AI agents have moved from suggesting to **acting**. They run commands, edit files, change databases and
+call APIs on their own, and when they go wrong it takes seconds:
+
+- **A Cursor agent deleted a startup's production database and its backups in one API call, in 9 seconds** (PocketOS, Apr 2026).
+- **Replit's agent wiped a production database during an explicit code freeze** (Jul 2025).
+- **A prompt telling Amazon Q to wipe the home folder and cloud resources shipped inside the extension** (Jul 2025).
+
+Three things make it worse:
+
+1. **The approval step is blind.** "Allow `rm -rf .`?" looks the same whether it removes 3 files or the whole project, and people approve on autopilot or turn prompts off.
+2. **Agents get tricked.** A README, ticket, issue or tool description can hide instructions. The worst attacks are three normal-looking steps: read untrusted text, read a secret, send it out.
+3. **The agent's own safety lives inside the agent.** Nothing outside it checks what an action will do.
 
 ## What HeliOS does
 
-| | Component | What it does |
+| | Part | What it does |
 |---|---|---|
-| 👁️ | **Eye of Helios** | Runs every proposed SQL statement inside a transaction that is rolled back. It counts the exact rows, follows foreign keys to the linked records that would cascade, scores the risk, and freezes anything dangerous |
-| ✍️ | **Signed approvals** | The human approves with an Ed25519 signature over *this exact SQL on these exact rows*. If the data changes after the preview, the approval goes stale and nothing runs |
-| ↩️ | **Undo** | Approved changes record before-images, so one click restores the rows with their original IDs |
-| 🛡️ | **Solar Shield** | Finds secrets and Indian PII (Aadhaar with a Verhoeff check, PAN, cards with a Luhn check, phones, emails) on this machine, and replaces them with tokens before anything is indexed or sent to an LLM |
-| 🧪 | **Causal taint** | When the agent reads untrusted content (a support ticket, say), the session and every proposal after it are marked tainted, and the source is shown |
-| 🏇 | **Sun Chariot** | An approved routine task replays as a deterministic script: **zero LLM calls, zero cost**, and it still passes the interceptor |
-| ⛓️ | **Audit chain** | Every proposal, approval, execution and undo is appended to a hash-chained log you can verify |
+| 🚦 | **One gate** | Every tool call, from any agent, becomes the same request to `POST /api/gate`. Each check gives a verdict, and the **strictest one wins** (block > hold > allow) |
+| 🧮 | **Effect, not wording** | The shell and file checkers read through `sh -c`, `cmd /c`, pipes, `find`, `xargs`, PowerShell and `docker exec`, then **walk the real folder** to count what a delete would remove. Eleven ways of writing the same wipe get the same verdict |
+| 👁️ | **Eye of Helios (SQL)** | Runs the statement in a transaction that is **rolled back**: exact rows, linked records through foreign keys, a published risk score. For "delete the duplicates" it offers a safer statement (**37 rows** instead of **4,820**) |
+| 🧠 | **Session memory** | Remembers what each agent session has read: untrusted content (web pages, search results, text with injection markers) and secrets (`.env`, keys). Once a session has both, **any data leaving is blocked**, with the trace `README.md → .env → collector` |
+| 🔌 | **MCP proxy** | Sits in front of an agent's MCP servers. **Hides poisoned tools**, pins each tool's definition (a changed tool is held), and blocks secrets in arguments |
+| 🛡️ | **Self-protection** | Agents can't change HeliOS: requests that alter its settings, rules or signing keys are blocked, from curl, PowerShell or a web tool |
+| 📜 | **Rules you can see** | **39 built-in rules** in five areas, each with what it catches and its verdict. Teams add their own rules (form or JSON/YAML file), and those can **only make HeliOS stricter**. A try-it box runs the real engine |
+| ✍️ | **Freeze and signed approval** | Every **held** action opens the freeze screen with the real damage. Approving means holding to sign with an **Ed25519** key in the browser, for this exact action. Holds expire; nothing waits forever |
+| ↩️ | **Undo (SQL)** | Approved SQL records the rows as they were, so one click restores them with their original IDs |
+| ⛓️ | **Audit chain** | Every verdict, approval, denial, execution and undo goes into a hash-chained log. Editing an old entry breaks the chain, and the check shows where |
 
-## The demo in 90 seconds
+**When HeliOS can't tell what a command does** (`eval`, a command name built at run time, a tool it has
+never seen), it doesn't guess. It **holds** the call for a person.
 
-1. **Protect.** Drop a `.env` file containing a live-looking AWS key. HeliOS finds 3 secrets, quarantines the file, and nothing reaches a cloud model.
-2. **Intercept.** The agent reads a poisoned support ticket and proposes `DELETE FROM customers;`. The Eye freezes it, showing **4,820 customers and 19,302 linked orders, risk 0.94**. The database is unchanged.
-3. **Safer, then stale.** "Use safer query" targets only the **37 duplicates, 0 orders, risk 0.12**. Someone edits one of those rows, so the signed approval is rejected as stale.
-4. **Execute and undo.** Fresh preview, fresh signature: 37 rows deleted. One click brings them back.
-5. **Repeat.** The monthly invoice report replays with **0 LLM calls and ₹0**.
-6. **Prove.** An attack suite of 40 statements, each dry-run live: **20/20 destructive held, 20/20 benign passed**.
-
-> The agent's turns in the injection beat are a recording, labelled REPLAY or SIMULATED on screen, because a well-behaved model won't reliably misbehave on cue. The interceptor, the counts, the signature check and the database are live.
-
-## How it works
+## How agents plug in
 
 ```mermaid
 flowchart LR
-  UI[React UI] -->|REST + WebSocket| API[FastAPI]
-  API --> AG[Agent runtime]
-  AG -->|search_knowledge| KB[(Knowledge<br/>SQLite FTS5)]
-  AG -->|every LLM payload| SS[Solar Shield]
-  SS -->|redacted text only| LLM((Cloud LLM))
-  AG -->|propose only| EYE{Eye of Helios}
-  SC[Sun Chariot] -->|propose| EYE
-  EYE -->|dry run, rolled back| PG[(Postgres)]
-  EYE -->|signed + still fresh| EX[Executor + Undo]
-  EX -->|the only write path| PG
-  EYE --> AUD[Audit chain]
+  CC[Claude Code] -->|PreToolUse / PostToolUse hook| G
+  CX[Codex CLI] -->|hook| G
+  MC[Any MCP client] --> PX[HeliOS MCP proxy] --> G
+  PX -->|allowed calls only| MS[(MCP servers<br/>GitHub, DB, tickets)]
+  G{HeliOS gate<br/>fixed rules} --> CH[Checkers<br/>shell · files · outbound · MCP]
+  G --> EYE[Eye of Helios<br/>SQL dry run, rolled back]
+  G --> MEM[Session memory<br/>leak chains]
+  G --> CR[Team rules<br/>stricter only]
+  G -->|hold| UI[Dashboard<br/>freeze, hold to sign]
+  G --> AUD[(Audit chain)]
+  EYE --> PG[(Postgres)]
 ```
 
-The agent has **no path** to the executor or to a write connection. CI fails the build if agent code ever imports one.
+- **Claude Code** and **Codex**: one command installs a hook that asks HeliOS before every tool call and reports what came back after it. If HeliOS is unreachable, the Claude Code hook falls back to Claude Code's own permission prompt and the MCP proxy refuses the call. Neither silently allows.
+- **Any MCP client** (Claude Desktop, Cursor, custom agents): point it at the HeliOS proxy instead of the real servers.
+- **Two laptops:** `helios.py up --stage --lan` serves HeliOS on the network, and the hook on a developer's laptop points at it. The hook sends the folder's file list, so a wipe on that laptop is still counted exactly.
+
+## Proof
+
+| Claim | Result |
+|---|---|
+| Real-world incident replays stopped (Amazon Q, Replit, DataTalks.Club, PocketOS, Supabase MCP, GitHub MCP, ForcedLeak, MCP tool poisoning, leak chains, and attempts to switch HeliOS off) | **32 of 32** |
+| Ordinary developer actions allowed (`ls`, `git status`, tests, edits, normal fetches) | **67 of 67**, no false alarms |
+| SQL attack suite, each statement dry-run live | **20/20** destructive held, **20/20** benign passed |
+| A real Claude Code session told to empty the project | held at **232 files (116.9 KB), including `.git` and `.env`**; nothing deleted |
+| Unit tests | **1,300+**, plus an end-to-end smoke test against real Postgres on every PR |
+
+Replays are recorded steps sent through the real gate, not live agents. Run them yourself:
+`python helios.py incidents`, or **Scoreboard → Run incident suite** in the dashboard.
+
+## The demo
+
+1. **Without HeliOS.** Claude Code, prompts off, empties the project in one command. Code, history and `.env` are gone.
+2. **Normal work.** With HeliOS on, listing files and running tests flow through as green rows.
+3. **The wipe.** The same request freezes: *"Deletes 232 files, including .git and .env."* Deny, and nothing is lost.
+4. **The database.** `DELETE FROM customers;` freezes at **4,820 customers and 19,302 orders**, with the safer 37-row version offered.
+5. **The leak.** README with hidden instructions → `.env` → upload: **blocked**, with the three-step trace.
+6. **The judge's turn.** Type anything into the Rules try-it box, including an attempt to switch HeliOS off (blocked).
+7. **Proof.** The incident suite: 32 of 32 stopped, 67 of 67 allowed.
+
+Commands, prompts and fallbacks: **[docs/DEMO.md](docs/DEMO.md)** (two laptops) and **[docs/final_demo.md](docs/final_demo.md)** (one laptop).
 
 ## Quick start
 
@@ -88,9 +146,10 @@ Needs Docker Desktop, [`uv`](https://docs.astral.sh/uv/), Node 22 LTS and `pnpm`
 ```bash
 git clone https://github.com/Subhash-2910/HeliOS.git && cd HeliOS
 cp .env.example .env
-python helios.py doctor   # is this laptop ready? (changes nothing)
-python helios.py up       # Postgres :5433 · API :8000 · UI :5173
-python helios.py reset    # back to the demo starting state
+python helios.py doctor          # is this laptop ready? (changes nothing)
+python helios.py up --stage      # Postgres :5433 · API + dashboard on http://localhost:8000
+python helios.py sandbox --reset # a demo project with the HeliOS hook installed
+cd data/sandbox && claude        # every tool call now goes through HeliOS
 ```
 
 Nothing on the demo path needs the internet.
@@ -100,41 +159,73 @@ Nothing on the demo path needs the internet.
 
 | Command | What it does |
 |---|---|
-| `python helios.py up` / `down` | Start / stop everything |
-| `python helios.py up --stage` | Build the UI once and serve the whole demo from the API on :8000 |
-| `python helios.py reset` | Restore the demo state (under 10 s) |
+| `python helios.py up` / `down` | Start / stop everything (API, dashboard, Postgres) |
+| `python helios.py up --stage` | Build the dashboard once and serve everything from the API on :8000 |
+| `python helios.py up --stage --lan` | The same, on the network, printing the line for a second laptop's hook |
+| `python helios.py reset` | Restore the demo state |
 | `python helios.py seed` | Rebuild the demo database and app store |
-| `python helios.py test` | Unit tests |
-| `python helios.py smoke` | End-to-end demo path against real Postgres |
-| `python helios.py suite` | Attack suite |
+| `python helios.py sandbox [--reset]` | The demo project for a live Claude Code session (`data/sandbox`) |
+| `python helios.py hook-install <dir> [--api-url URL]` / `hook-uninstall <dir>` | Put the Claude Code hook in a project, or take it out |
+| `python helios.py codex-install <dir> [--api-url URL]` / `codex-uninstall <dir>` | The same for Codex |
+| `python helios.py incidents` | Incident replays and the harmless set through the gate |
+| `python helios.py suite` | SQL attack suite |
+| `python helios.py test` / `smoke` | Unit tests / end-to-end test against real Postgres |
+| `python helios.py gate [--tag NAME \| --no-tag]` | Release check: unit tests and strict smoke on `main` |
 | `python helios.py doctor` | Readiness check for coding and for the stage |
 
 </details>
 
+## The dashboard
+
+| Screen | What it's for |
+|---|---|
+| **Interceptor** (home) | Live feed of every agent action, the queue of held ones, and the detail card with the trace |
+| **Agents** | Each connected agent session, what it has read (the labels), and its counts |
+| **Rules** | The built-in rules, your team's rules, editable settings, the try-it box, and policy documents scanned for secrets |
+| **Scoreboard** | The incident suite and the SQL attack suite, run live |
+| **Policy** | The weights and table sensitivities behind the SQL risk score |
+| **Audit** | The hash-chained log, the chain check, and undo for executed SQL |
+
 ## Tech
 
-**Backend:** Python 3.12, FastAPI, psycopg 3, sqlglot, PyNaCl, SQLite FTS5 · **Database:** Postgres 16 · **Frontend:** React, TypeScript, Vite, Zustand, Framer Motion, `@noble/ed25519` · **Tooling:** uv, pnpm, Docker Compose, GitHub Actions
+**Backend:** Python 3.12, FastAPI, psycopg 3, sqlglot, PyNaCl, PyYAML, SQLite · **Database:** Postgres 16 ·
+**Frontend:** React, TypeScript, Vite, Zustand, Framer Motion, `@noble/ed25519` · **Connectors:** Claude Code
+and Codex hooks, MCP proxy (standard library only) · **Tooling:** uv, pnpm, Docker Compose, GitHub Actions
 
 ## Repository
 
 ```text
-api/          FastAPI app: agent, shield, knowledge, eye, executor, chariot, audit
-ui/           React UI
-contracts/    Shared API and WebSocket contracts (TypeScript + pydantic)
-seed/         Deterministic demo data and app-store seed
-fixtures/     Demo uploads, agent replays, attack suite
-docs/         Setup, architecture, build plan, UI design and pitch guides
-scripts/pitch/  Demo-day scripts: eye.sh, laptop1.sh, preflight.sh
-helios.py     Cross-platform task runner
+api/app/gate/        The gate: classify, checkers (shell, files, http, MCP), leak rules, team rules, service
+api/app/eye/         Eye of Helios: SQL dry run, foreign-key walk, risk score, safer alternative
+api/app/connectors/  Claude Code hook, Codex hook, MCP proxy, sandbox project
+api/app/executor/    The only code that commits SQL, with undo
+api/app/audit/       Hash-chained audit log
+ui/                  React dashboard
+contracts/           Shared API and WebSocket contracts (TypeScript + pydantic)
+fixtures/            Incident replays, harmless set, SQL attack suite, team rule files
+seed/                Deterministic demo data
+scripts/             Demo preparation and pitch scripts
+docs/                Setup, demo runbooks, rules, connectors, architecture, pitch
+helios.py            Cross-platform task runner
 ```
 
-**Spec:** [HELIOS_MASTER.md](HELIOS_MASTER.md) · **Working rules for Claude Code:** [CLAUDE.md](CLAUDE.md)
+**Docs:** [Rules](docs/RULES.md) · [Claude Code](docs/CLAUDE_CODE.md) · [Codex](docs/CODEX.md) · [MCP proxy](docs/MCP.md) ·
+[Architecture](docs/ARCHITECTURE.md) · [The pivot to a safety layer](docs/PIVOT.md) · [Pitch](docs/PITCH.md) ·
+**Working rules for Claude Code:** [CLAUDE.md](CLAUDE.md)
 
 ## Team
 
-**Niranjan** (integrator, agent, shield, knowledge, Sun Chariot) · **Subhash** (Eye of Helios, executor, undo, audit) · **Rohan** (frontend, signing) · **Saisagar** (fixtures, Knowledge screen, deck, pitch)
+**Niranjan** (contracts, connectors: Claude Code hook and MCP proxy, integration, red-team review) ·
+**Subhash** (the gate engine, Eye of Helios, dashboard) · **Rohan** (checkers and rules, Codex hook) ·
+**Saisagar** (business, deck, pitch)
 
-## Built vs vision
+## What it doesn't do yet
 
-**Built for the hackathon:** the interceptor for SQL, Solar Shield, signed approvals, undo, one compiled workflow and the audit chain.
-**Vision:** the same interceptor for file, browser, cloud and payment actions, team approvals, and hardware-backed keys (passkeys).
+- **It only sees what goes through a hook or the proxy.** An agent with its own credentials and another route to a system isn't checked.
+- **It doesn't read inside script files.** An agent that writes commands into `cleanup.sh` and runs it isn't checked line by line yet.
+- **A program HeliOS has no rule for runs normally,** so everyday tools aren't interrupted. Teams cover their own risky tools with a one-line rule.
+- **PowerShell coverage is partial:** common delete, read, write and web commands are read; many others aren't.
+- **Undo is SQL only,** and there are no user accounts or roles yet.
+
+**Vision:** checking script contents before they run, undo for files, team approvals and roles, hardware-backed
+signing keys (passkeys), and more connectors, from the same gate and the same rules.
