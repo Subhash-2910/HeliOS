@@ -213,12 +213,6 @@ helios.py            Cross-platform task runner
 [Architecture](docs/ARCHITECTURE.md) · [The pivot to a safety layer](docs/PIVOT.md) · [Pitch](docs/PITCH.md) ·
 **Working rules for Claude Code:** [CLAUDE.md](CLAUDE.md)
 
-## Team
-
-**Niranjan** (contracts, connectors: Claude Code hook and MCP proxy, integration, red-team review) ·
-**Subhash** (the gate engine, Eye of Helios, dashboard) · **Rohan** (checkers and rules, Codex hook) ·
-**Saisagar** (business, deck, pitch)
-
 ## What it doesn't do yet
 
 - **It only sees what goes through a hook or the proxy.** An agent with its own credentials and another route to a system isn't checked.
@@ -229,3 +223,20 @@ helios.py            Cross-platform task runner
 
 **Vision:** checking script contents before they run, undo for files, team approvals and roles, hardware-backed
 signing keys (passkeys), and more connectors, from the same gate and the same rules.
+
+---
+
+## Team
+
+<div align="center">
+
+| | Member | Owns |
+|:---:|---|---|
+| 🔌 | **Niranjan** | Contracts and connectors (Claude Code hook, MCP proxy), integration, red-team review |
+| 🚦 | **Subhash** | The gate engine, Eye of Helios, the dashboard |
+| 🧮 | **Rohan** | Checkers and rules, Codex hook |
+| 📈 | **Saisagar** | Business, deck, pitch |
+
+<sub>Built for COLOSSUS 3.0 · Open Innovation</sub>
+
+</div>
