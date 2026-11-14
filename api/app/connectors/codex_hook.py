@@ -47,6 +47,11 @@ AGENT = {"kind": "codex", "name": "Codex"}
 
 # The docs name the edit tool apply_patch; its matcher also answers to Edit and Write.
 _PATCH_TOOLS = {"apply_patch", "Edit", "Write"}
+# Shell runs: "Bash" per the docs (unified exec included); the raw names in case a build sends them.
+_SHELL_TOOLS = {"Bash", "exec_command", "shell", "local_shell"}
+# Code mode: the model sends JavaScript to `exec`, which calls tools (tools.exec_command(...)) in an
+# isolate with no other way out. Codex runs hooks for those nested calls ("Tool calls from code mode").
+_CODE_MODE = {"exec"}
 _HEADER = re.compile(r"^\*\*\* (Add File|Update File|Delete File|Move to): (.+?)\s*$")
 
 
@@ -142,9 +147,14 @@ def build_requests(hook: Any, env: Mapping[str, str]) -> list[dict[str, Any]]:
         args = {"input": args}
 
     calls: list[tuple[str, str, dict[str, Any]]]
-    if tool == "Bash":
+    if tool in _CODE_MODE and isinstance(hook.get("tool_input"), str):
+        return []  # code mode's JavaScript: it acts only through nested tool calls, each hooked on its own
+    if tool in _SHELL_TOOLS:
         command = _command_text(args.get("command")) or _command_text(args.get("cmd"))
         calls = [(shell_tool(env), "shell", {**args, "command": command} if command else args)]
+        workdir = args.get("workdir")
+        if isinstance(workdir, str) and os.path.isabs(workdir):
+            cwd = workdir  # where the command runs, so relative paths resolve correctly
     elif tool in _PATCH_TOOLS:
         text = _patch_text(args)
         ops = parse_patch(text) if text else []

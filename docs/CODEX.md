@@ -60,7 +60,8 @@ Differences from the Claude Code hook, and why:
 
 | Codex tool | Sent to HeliOS as |
 |---|---|
-| `Bash` (shell, unified exec) | `PowerShell` on Windows, else `Bash` (`shell`) |
+| `Bash` (shell, unified exec: `command` or `cmd`, run in `workdir` when given) | `PowerShell` on Windows, else `Bash` (`shell`) |
+| `exec` with JavaScript (code mode) | not sent: Codex hooks each nested call (`tools.exec_command(...)` and so on) on its own |
 | `apply_patch` | `Write` / `Edit` / `file_delete`, one per file |
 | `write_stdin` with text | the text as a shell command |
 | `write_stdin` with no text (polling a running command) | not sent (no input goes anywhere); its output is still reported |

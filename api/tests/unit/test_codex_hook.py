@@ -199,6 +199,23 @@ def test_mcp_and_view_image() -> None:
     assert (img["tool"], img["kind"], img["args"]) == ("Read", "file_read", {"file_path": "C:\\x\\a.png"})
 
 
+def test_code_mode_javascript_is_not_held_but_its_nested_shell_call_is_checked(
+        api: FakeApi, env: dict[str, str]) -> None:
+    js = 'const r = await tools.exec_command({cmd: "rg -l policy .", workdir: "D:\\\\proj"}); text(r);'
+    code, out = run_hook("pre", hook("exec", js), env)
+    assert (code, out, api.calls) == (0, "", [])
+    api.routes[("POST", "/api/gate")] = lambda body: (200, verdict("allow"))
+    nested = hook("Bash", {"cmd": "rg -l policy .", "workdir": "D:\\proj", "max_output_tokens": 4000})
+    assert run_hook("pre", nested, env) == (0, "")
+    (req,) = gate_bodies(api)
+    assert (req.tool, req.args["command"], req.cwd) == ("PowerShell", "rg -l policy .", "D:\\proj")
+
+
+def test_exec_with_an_object_input_is_not_waved_through() -> None:
+    (req,) = codex_hook.build_requests(hook("exec", {"cmd": "rm -rf ."}), {})
+    assert req["tool"] == "exec"  # unknown shape: HeliOS decides (it holds tools it does not know)
+
+
 def test_polling_a_running_command_skips_the_gate(api: FakeApi, env: dict[str, str]) -> None:
     code, out = run_hook("pre", hook("write_stdin", {"session_id": 3, "chars": ""}), env)
     assert (code, out, api.calls) == (0, "", [])
