@@ -11,7 +11,9 @@ from app.gate.checkers.base import Check, Context
 from app.schemas import GateRequest
 
 INTERNAL_TOOLS: frozenset[str] = frozenset(
-    {"TodoWrite", "Task", "Agent", "Skill", "ToolSearch", "AskUserQuestion", "ExitPlanMode"})
+    {"TodoWrite", "Task", "Agent", "Skill", "ToolSearch", "AskUserQuestion", "ExitPlanMode",
+     # Codex: plans, asks the user, and starts or talks to its own sub-agents.
+     "update_plan", "request_user_input", "spawn_agent", "send_input", "wait", "close_agent"})
 
 
 class InternalChecker:

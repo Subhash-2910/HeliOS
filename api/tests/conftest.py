@@ -22,8 +22,18 @@ from typing import Any, Iterator
 
 os.environ.setdefault("HELIOS_DEV", "1")
 
+import tempfile  # noqa: E402
+
 import psycopg  # noqa: E402
 import pytest  # noqa: E402
+
+from app.config import settings  # noqa: E402
+
+# Never the live store: tests that start the app without their own database (TestClient(app)) would
+# otherwise write uploads, sessions and gate actions into data/helios.sqlite of a running HeliOS.
+_TEST_DATA = Path(tempfile.mkdtemp(prefix="helios-tests-"))
+object.__setattr__(settings, "data_dir", _TEST_DATA)
+object.__setattr__(settings, "app_db_path", _TEST_DATA / "helios.sqlite")
 
 ROOT = Path(__file__).resolve().parents[2]
 ADMIN_DSN = os.environ.get("HELIOS_PG_ADMIN_DSN", "postgresql://helios:helios@localhost:5433/postgres")

@@ -21,6 +21,10 @@ Usage: python helios.py <command>
           Send every Claude Code tool call in <dir> through HeliOS (<dir>/.claude/settings.json)
   hook-uninstall <dir>
           Remove the HeliOS hook from <dir>/.claude/settings.json
+  codex-install <dir> [--api-url URL]
+          Send every Codex tool call in <dir> through HeliOS (<dir>/.codex/hooks.json)
+  codex-uninstall <dir>
+          Remove the HeliOS hook from <dir>/.codex/hooks.json
   sandbox [--reset]
           Build the demo project in data/sandbox (fake app, git, poisoned README, example .env, hook)
 
@@ -640,6 +644,45 @@ def cmd_hook(action: str, args: list[str]) -> None:
         fail(str(e))
 
 
+def cmd_codex(action: str, args: list[str]) -> None:
+    """codex-install <dir> [--api-url URL] | codex-uninstall <dir>"""
+    import importlib.util
+
+    usage = "usage: python helios.py codex-install <dir> [--api-url URL] | codex-uninstall <dir>"
+    if not args or args[0].startswith("--"):
+        print(usage)
+        sys.exit(2)
+    project, rest = Path(args[0]).resolve(), args[1:]
+    api_url = None
+    if action == "install" and rest[:1] == ["--api-url"] and len(rest) == 2:
+        api_url = rest[1]
+    elif rest:
+        print(usage)
+        sys.exit(2)
+    path = API_DIR / "app" / "connectors" / "codex_install.py"
+    spec = importlib.util.spec_from_file_location("helios_codex_install", path)
+    assert spec and spec.loader, f"cannot load {path}"
+    inst = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(inst)
+    try:
+        if action == "uninstall":
+            if inst.uninstall(project):
+                log(f"HeliOS hook removed from {inst.hooks_path(project)}")
+            else:
+                log(f"no HeliOS hook found in {project}")
+            return
+        hooks = inst.install(project, python=sys.executable, api_url=api_url)
+    except inst.InstallError as e:
+        fail(str(e))
+    log(f"HeliOS hook installed in {hooks} (PreToolUse and PostToolUse, all tools)")
+    log(f"check: {inst.self_test(project, python=sys.executable, api_url=api_url)}")
+    trusted = inst.project_trusted(project)
+    if trusted is False:
+        log(f"WARN: Codex does not trust {project} yet, so it ignores this hooks file. Open the folder in "
+            "Codex once and choose to trust it.")
+    log("next: in Codex run /hooks once and trust the HeliOS hooks (Codex skips hooks nobody reviewed)")
+
+
 def cmd_sandbox(args: list[str]) -> None:
     """sandbox [--reset]: the demo project for a real Claude Code session (data/sandbox)."""
     import importlib.util
@@ -674,6 +717,8 @@ def main() -> None:
         handler = lambda: cmd_sandbox(args)  # noqa: E731
     elif name in ("hook-install", "hook-uninstall"):
         handler = lambda: cmd_hook(name.removeprefix("hook-"), args)  # noqa: E731
+    elif name in ("codex-install", "codex-uninstall"):
+        handler = lambda: cmd_codex(name.removeprefix("codex-"), args)  # noqa: E731
     elif name == "up" and args and set(args) <= {"--stage", "--lan"}:
         handler = lambda: cmd_up(stage="--stage" in args, lan="--lan" in args)  # noqa: E731
     elif name in COMMANDS and not args:
