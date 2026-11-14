@@ -200,15 +200,21 @@ def test_mcp_and_view_image() -> None:
 
 
 def test_code_mode_javascript_is_not_held_but_its_nested_shell_call_is_checked(
-        api: FakeApi, env: dict[str, str]) -> None:
-    js = 'const r = await tools.exec_command({cmd: "rg -l policy .", workdir: "D:\\\\proj"}); text(r);'
+        api: FakeApi, env: dict[str, str], tmp_path: Path) -> None:
+    workdir = str(tmp_path)  # absolute on whatever system runs the hook (Codex sends native paths)
+    js = f'const r = await tools.exec_command({{cmd: "rg -l policy .", workdir: {json.dumps(workdir)}}}); text(r);'
     code, out = run_hook("pre", hook("exec", js), env)
     assert (code, out, api.calls) == (0, "", [])
     api.routes[("POST", "/api/gate")] = lambda body: (200, verdict("allow"))
-    nested = hook("Bash", {"cmd": "rg -l policy .", "workdir": "D:\\proj", "max_output_tokens": 4000})
+    nested = hook("Bash", {"cmd": "rg -l policy .", "workdir": workdir, "max_output_tokens": 4000})
     assert run_hook("pre", nested, env) == (0, "")
     (req,) = gate_bodies(api)
-    assert (req.tool, req.args["command"], req.cwd) == ("PowerShell", "rg -l policy .", "D:\\proj")
+    assert (req.tool, req.args["command"], req.cwd) == ("PowerShell", "rg -l policy .", workdir)
+
+
+def test_relative_workdir_keeps_the_session_folder() -> None:
+    (req,) = codex_hook.build_requests(hook("Bash", {"cmd": "ls", "workdir": "sub"}), {"HELIOS_CODEX_SHELL": "Bash"})
+    assert req["cwd"] == BASE["cwd"]
 
 
 def test_exec_with_an_object_input_is_not_waved_through() -> None:
