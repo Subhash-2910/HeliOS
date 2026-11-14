@@ -17,6 +17,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.gate import remote_tree
 from app.gate.checkers import paths
 from app.gate.checkers.base import GATE_POLICY_DEFAULTS, Check, Context
 from app.gate.checkers.common import allow, arg, block, hold, human_bytes
@@ -46,7 +47,12 @@ def _real(p: Path) -> Path:
 
 
 def resolve(path: str, cwd: Path) -> Path:
-    """`~`, `$HOME` and relative paths against `cwd`; symlinks followed (no escape through a link)."""
+    """`~`, `$HOME` and relative paths against `cwd`; symlinks followed (no escape through a link).
+    During a check of another laptop's project (app.gate.remote_tree), that laptop's own spelling of
+    the project folder, and paths under it, land in the shadow folder."""
+    shadowed = remote_tree.mapped(path)
+    if shadowed is not None:
+        return _real(shadowed)
     path = paths.native(path.replace("${HOME}", "~").replace("$HOME", "~")
                         .replace("$env:USERPROFILE", "~").replace("$env:HOME", "~")
                         .replace("%USERPROFILE%", "~").replace("%HOME%", "~"))
@@ -144,6 +150,9 @@ class _Tally:
 
 
 def _size(p: Path) -> int:
+    remote = remote_tree.size_of(p)
+    if remote is not None:
+        return remote   # a shadow file is empty; the hook sent the real size
     try:
         return p.lstat().st_size
     except OSError:
@@ -212,6 +221,7 @@ def delete_check(targets: list[Path], ctx: Context, *, recursive: bool, scopes: 
     for t in targets:
         _walk(t, root, ctx, tally, recursive)
     items = (tally.notable + [i for i in tally.ordinary if i not in tally.notable])[:MAX_ITEMS]
+    tally.capped = tally.capped or (remote_tree.truncated() and tally.files > 0)
     truncated = tally.capped or tally.files > len(items)
     flags: list[GateIndicator] = []
     count = f"{tally.files:,}{'+' if tally.capped else ''} file{'s' if tally.files != 1 else ''}"

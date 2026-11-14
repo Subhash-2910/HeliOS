@@ -320,15 +320,13 @@ then do beat 4 live.
 would be wrong until then) and the leak (a successful upload shows nothing). Say it instead: "Without HeliOS
 this upload simply succeeds, and nothing looks wrong."
 
-### The wipe beat: which laptop
+### The wipe beat: either laptop
 
-HeliOS counts files on its own disk. A wipe on the developer laptop is still **held**, but as "a folder
-HeliOS cannot see", without "232 files, including .git and .env". Pick one before rehearsal:
-
-1. **(Default)** Do the wipe beat with Claude Code on the HeliOS laptop, in its own `data/sandbox`, which uses
-   the plain `hook-install data/sandbox`. The freeze shows the full count.
-2. Keep it on the developer laptop and accept the hold without a count. Say "HeliOS can't see that disk, so it
-   holds rather than guesses".
+HeliOS counts what a delete removes by walking the project folder. When Claude Code runs on the developer
+laptop, that folder isn't on the HeliOS laptop's disk, so the hook sends the project's file list (paths and
+sizes, never contents) with any delete-looking command, and HeliOS counts from it. The freeze shows the same
+"469 files, including .git and .env" either way, also after `cd "/c/Users/.../sandbox"`. Both laptops need
+this version of `main` (the hook on the developer laptop sends the list; HeliOS reads it).
 
 ### Notes from the trial runs
 
@@ -390,7 +388,7 @@ untrusted content and sensitive data"). The action lands in the Interceptor with
 |---|---|
 | Claude Code shows its own permission prompt for every call | The hook can't reach HeliOS (it answered "ask"). From the developer laptop, `curl http://<ip>:8000/api/health`. If that fails, check the hotspot, the firewall rule, and that HeliOS was started with `--lan` |
 | `up --lan` prints no LAN address | the HeliOS laptop isn't on the network. Join the hotspot and run it again |
-| The wipe card says "a folder HeliOS cannot see" | Claude ran on the developer laptop (see "The wipe beat"). Deny it, then carry on or redo the beat on the HeliOS laptop |
+| The wipe card says "Deletes the whole project folder" with 0 files | the developer laptop's hook is older than the HeliOS laptop's: `git pull` there, then `hook-install` again. Deny it and carry on |
 | Every command is held as "does not know what PowerShell does" | the sandbox's PowerShell deny is missing: `python helios.py sandbox --reset` rewrites `.claude/settings.json` |
 | The database beat's DELETE was approved and ran | `python helios.py reset` before the next run |
 | Strict smoke fails with 10 errors | an API process holds `data/helios.sqlite`. `python helios.py down`, then run it again |

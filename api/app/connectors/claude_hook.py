@@ -19,6 +19,8 @@ Environment:
     HELIOS_HOOK_BUDGET_SECONDS   how long a held call waits for review (default 80, under the hook timeout)
     HELIOS_HOOK_POLL_SECONDS     poll interval while held (default 0.5)
     HELIOS_HOOK_STATE_DIR        where pre leaves the action id for post (default: temp dir)
+    HELIOS_HOOK_FILE_LIST        auto (default: send the project's file list with a delete only when HeliOS
+                                 runs on another machine) | always | never
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
@@ -78,6 +81,63 @@ def build_request(hook: Any) -> dict[str, Any]:
     return {"agent": AGENT, "session_ref": session if isinstance(session, str) else "",
             "tool": tool, "kind": kind_for(tool), "args": args,
             "cwd": cwd if isinstance(cwd, str) else None}
+
+
+# --- the project's file list, for a HeliOS on another laptop ------------------------------
+# HeliOS counts what a delete would remove by walking the project folder on its own disk. When it runs
+# on another laptop, that folder is not there, so a delete-looking command carries the project's file
+# list (paths and sizes, never contents). HeliOS counts from it; it drops the list before storing.
+
+TREE_KEY = "_helios_tree"
+TREE_LIMIT = 20_000
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+_DELETES = re.compile(
+    r"(?i)(?:^|[\s;&|(`'\"])(?:rm|rmdir|rd|del|erase|unlink|shred|rimraf|remove-item|ri|"
+    r"git\s+clean|find)(?=$|[\s;&|)`'\"])|-delete\b|rmtree|unlink\(|os\.remove|fs\.rm")
+
+
+def _remote(base_url: str) -> bool:
+    host = (urllib.parse.urlsplit(base_url).hostname or "").lower()
+    return host not in _LOCAL_HOSTS and not host.startswith("127.")
+
+
+def _might_delete(request: Mapping[str, Any]) -> bool:
+    if request.get("kind") == "file_delete":
+        return True
+    command = request.get("args", {}).get("command")
+    return request.get("kind") == "shell" and isinstance(command, str) and bool(_DELETES.search(command))
+
+
+def project_tree(cwd: str, limit: int = TREE_LIMIT) -> dict[str, Any] | None:
+    """[[relative/posix/path, size], ...] for every file under `cwd`, without following links."""
+    root = Path(cwd)
+    if not root.is_dir():
+        return None
+    out: list[list[Any]] = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames.sort()
+        here = Path(dirpath)
+        for name in sorted(filenames):
+            p = here / name
+            try:
+                size = p.lstat().st_size
+            except OSError:
+                continue
+            out.append([p.relative_to(root).as_posix(), size])
+            if len(out) >= limit:
+                return {"files": out, "truncated": True}
+    return {"files": out, "truncated": False}
+
+
+def attach_tree(request: dict[str, Any], base_url: str, mode: str = "auto") -> dict[str, Any]:
+    """`mode`: auto (only when HeliOS is on another machine), always, never."""
+    if mode == "never" or (mode != "always" and not _remote(base_url)) or not _might_delete(request):
+        return request
+    cwd = request.get("cwd")
+    tree = project_tree(cwd) if isinstance(cwd, str) else None
+    if tree is None:
+        return request
+    return {**request, "args": {**request["args"], TREE_KEY: tree}}
 
 
 # --- HTTP ---------------------------------------------------------------------------------
@@ -146,8 +206,8 @@ def _wait_for_review(base: str, v: dict[str, Any], env: Mapping[str, str]) -> di
 
 
 def pre(hook: Any, env: Mapping[str, str]) -> dict[str, Any]:
-    request = build_request(hook)
     base = env.get("HELIOS_API_URL", DEFAULT_API_URL).rstrip("/")
+    request = attach_tree(build_request(hook), base, env.get("HELIOS_HOOK_FILE_LIST", "auto"))
     try:
         v = _verdict(_call("POST", f"{base}/api/gate", request, timeout=GATE_TIMEOUT_SECONDS))
     except GateUnavailable:

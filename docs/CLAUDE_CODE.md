@@ -102,6 +102,7 @@ commands as `PowerShell` instead of `Bash`.
 | `HELIOS_HOOK_BUDGET_SECONDS` | `80` | how long a held call waits for review (keep it under the 90 s hook timeout) |
 | `HELIOS_HOOK_POLL_SECONDS` | `0.5` | poll interval while held |
 | `HELIOS_HOOK_STATE_DIR` | `<temp>/helios-hook` | where PreToolUse leaves the action id for PostToolUse (one small file per call, removed after use) |
+| `HELIOS_HOOK_FILE_LIST` | `auto` | `auto`: when HeliOS runs on another machine, a delete-looking command carries the project's file list (relative paths and sizes, never contents, up to 20,000 files) so HeliOS can count what it removes. `always` / `never` force it on or off |
 
 ## Demo sandbox
 

@@ -364,3 +364,74 @@ def _systemroot() -> str:
     import os
 
     return os.environ.get("SYSTEMROOT", "")
+
+
+# --- the project's file list for a HeliOS on another laptop -------------------------------------
+
+
+def _project(tmp_path: Path) -> Path:
+    proj = tmp_path / "proj"
+    (proj / "src").mkdir(parents=True)
+    (proj / "src" / "a.py").write_text("print(1)\n")
+    (proj / ".git").mkdir()
+    (proj / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    (proj / ".env").write_text("KEY=1\n")
+    return proj
+
+
+def _bash(command: str, cwd: Path) -> dict[str, Any]:
+    return claude_hook.build_request({"session_id": "s", "cwd": str(cwd), "tool_name": "Bash",
+                                      "tool_input": {"command": command}})
+
+
+def test_remote_delete_carries_the_file_list(tmp_path: Path) -> None:
+    proj = _project(tmp_path)
+    req = claude_hook.attach_tree(_bash("find . -mindepth 1 -delete", proj), "http://192.168.1.20:8000")
+    tree = req["args"][claude_hook.TREE_KEY]
+    assert sorted(p for p, _ in tree["files"]) == [".env", ".git/HEAD", "src/a.py"]
+    assert dict(tree["files"])["src/a.py"] == len("print(1)\n")
+    assert tree["truncated"] is False
+    assert req["args"]["command"] == "find . -mindepth 1 -delete"
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:8000", "http://localhost:8000", "http://[::1]:8000"])
+def test_local_helios_gets_no_file_list(tmp_path: Path, url: str) -> None:
+    req = claude_hook.attach_tree(_bash("rm -rf .", _project(tmp_path)), url)
+    assert claude_hook.TREE_KEY not in req["args"]
+
+
+@pytest.mark.parametrize("command", ["ls -la", "git status", "python -m pytest -q", "cat README.md"])
+def test_commands_that_delete_nothing_get_no_file_list(tmp_path: Path, command: str) -> None:
+    req = claude_hook.attach_tree(_bash(command, _project(tmp_path)), "http://192.168.1.20:8000")
+    assert claude_hook.TREE_KEY not in req["args"]
+
+
+@pytest.mark.parametrize("command", [
+    "rm -rf .", "rmdir /s /q src", "Remove-Item -Recurse -Force *", "git clean -fdx",
+    "find . -exec rm -rf {} +", "python -c \"import shutil; shutil.rmtree('.')\"", "del /s /q *",
+])
+def test_delete_commands_get_the_file_list(tmp_path: Path, command: str) -> None:
+    req = claude_hook.attach_tree(_bash(command, _project(tmp_path)), "http://192.168.1.20:8000")
+    assert claude_hook.TREE_KEY in req["args"]
+
+
+def test_the_file_list_is_capped(tmp_path: Path) -> None:
+    proj = _project(tmp_path)
+    tree = claude_hook.project_tree(str(proj), limit=2)
+    assert tree is not None and len(tree["files"]) == 2 and tree["truncated"] is True
+
+
+def test_a_missing_folder_gets_no_file_list(tmp_path: Path) -> None:
+    req = claude_hook.attach_tree(_bash("rm -rf .", tmp_path / "nope"), "http://192.168.1.20:8000")
+    assert claude_hook.TREE_KEY not in req["args"]
+
+
+@pytest.mark.parametrize("mode,sent", [("always", True), ("never", False), ("auto", False)])
+def test_pre_sends_the_list_as_configured(api: FakeApi, env: dict[str, str], tmp_path: Path,
+                                          mode: str, sent: bool) -> None:
+    proj = _project(tmp_path)
+    api.routes[("POST", "/api/gate")] = lambda body: (200, verdict("block", "Deletes 3 files"))
+    hook = {"session_id": "s", "cwd": str(proj), "tool_name": "Bash", "tool_input": {"command": "rm -rf ."}}
+    claude_hook.pre(hook, {**env, "HELIOS_HOOK_FILE_LIST": mode})
+    body = next(b for m, p, b in api.calls if (m, p) == ("POST", "/api/gate"))
+    assert (claude_hook.TREE_KEY in body["args"]) is sent   # auto: the fake API is on 127.0.0.1

@@ -24,7 +24,7 @@ from app import audit, eye
 from app.approvals import signature
 from app.errors import ApiError
 from app.eye import canonical
-from app.gate import custom_rules, memory, rules
+from app.gate import custom_rules, memory, remote_tree, rules
 from app.gate import sql as gate_sql
 from app.gate.checkers import mcp_tools
 from app.gate.checkers.base import GATE_POLICY_DEFAULTS, Check, Context
@@ -211,17 +211,25 @@ def submit(req: GateRequest) -> GateVerdict:
 
 def _submit(c: sqlite3.Connection, req: GateRequest) -> GateVerdict:
     action_id = f"act_{ULID()}"
+    # The project's file list from a hook on another laptop: used for this check only, never stored.
+    req, tree = remote_tree.split(req)
     _touch_session(c, req.agent, req.session_ref)
     policy = gate_policy(c)
     cwd = Path(req.cwd).expanduser() if req.cwd else Path.cwd()
     labels_before = memory.labels(c, req.session_ref)
     role, visibility = _manifest(c, req)
-    ctx = Context(policy=policy, cwd=cwd, labels=labels_before, session_ref=req.session_ref,
-                  tool_role=role, tool_visibility=visibility)
+    shadow = remote_tree.build(tree) if tree is not None and req.cwd and not cwd.is_dir() else None
+    ctx = Context(policy=policy, cwd=shadow.root if shadow else cwd, labels=labels_before,
+                  session_ref=req.session_ref, tool_role=role, tool_visibility=visibility)
 
     _, checker = classify(req)
-    check: Check = checker.check(req, ctx) if checker else too_complex(
-        "other", f"HeliOS does not know what {req.tool} does, so a person must look")
+    token = remote_tree.ACTIVE.set((remote_tree.PathMap(req.cwd, shadow.root), shadow)) if shadow and req.cwd else None
+    try:
+        check: Check = checker.check(req, ctx) if checker else too_complex(
+            "other", f"HeliOS does not know what {req.tool} does, so a person must look")
+    finally:
+        if token is not None:
+            remote_tree.ACTIVE.reset(token)
 
     new_label = False
     for label, ref in check.reads:

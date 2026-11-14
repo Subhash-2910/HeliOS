@@ -388,3 +388,15 @@ def test_self_test_runs_the_installed_command_and_writes_nothing(api: FakeApi, t
     assert codex_install.self_test(tmp_path, api_url=api.url).startswith("ok: the hook runs")
     assert [(m, p) for m, p, _ in api.calls] == [("GET", "/api/health")]  # never POST /api/gate
     assert "does not answer" in codex_install.self_test(tmp_path, api_url="http://127.0.0.1:9")
+
+
+def test_remote_delete_carries_the_file_list(api: FakeApi, env: dict[str, str], tmp_path: Path) -> None:
+    proj = tmp_path / "proj"
+    (proj / ".git").mkdir(parents=True)
+    (proj / ".git" / "HEAD").write_text("ref\n")
+    (proj / "a.py").write_text("x\n")
+    api.routes[("POST", "/api/gate")] = lambda body: (200, verdict("block", "Deletes 2 files"))
+    hook = {"session_id": "s", "cwd": str(proj), "tool_name": "Bash", "tool_input": {"command": "rm -rf ."}}
+    codex_hook.pre(hook, {**env, "HELIOS_HOOK_FILE_LIST": "always"})
+    body = next(b for m, p, b in api.calls if (m, p) == ("POST", "/api/gate"))
+    assert sorted(p for p, _ in body["args"]["_helios_tree"]["files"]) == [".git/HEAD", "a.py"]

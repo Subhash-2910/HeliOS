@@ -196,6 +196,8 @@ def pre(hook: Any, env: Mapping[str, str]) -> dict[str, Any] | None:
     if not requests:
         return None
     url = env.get("HELIOS_API_URL", base.DEFAULT_API_URL).rstrip("/")
+    mode = env.get("HELIOS_HOOK_FILE_LIST", "auto")
+    requests = [base.attach_tree(r, url, mode) for r in requests]
     verdicts = []
     for request in requests:
         try:
