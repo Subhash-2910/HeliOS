@@ -703,7 +703,7 @@ WsEvent = Annotated[
 # "other": agent-internal tools (TodoWrite, Task, Skill) with no outside effect.
 ActionKind = Literal["sql", "shell", "file_read", "file_write", "file_delete", "http", "mcp", "other"]
 GateDecision = Literal["allow", "hold", "block"]
-AgentKind = Literal["claude_code", "mcp", "helios"]
+AgentKind = Literal["claude_code", "codex", "mcp", "helios"]
 GateCategory = Literal["sql", "files", "shell", "leak", "mcp_tool", "other"]
 
 # Gate flags (contracts/risk.md, "Gate indicators").

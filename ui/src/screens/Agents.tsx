@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 
 const KIND_LABEL: Record<AgentSummary["agent"]["kind"], string> = {
   claude_code: "Claude Code hook",
+  codex: "Codex hook",
   mcp: "MCP proxy",
   helios: "Built in",
 };

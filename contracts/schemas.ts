@@ -625,7 +625,7 @@ export type ActionKind =
   | "mcp"
   | "other"; // agent-internal tools (TodoWrite, Task, Skill): no outside effect
 export type GateDecision = "allow" | "hold" | "block";
-export type AgentKind = "claude_code" | "mcp" | "helios";
+export type AgentKind = "claude_code" | "codex" | "mcp" | "helios";
 export type GateCategory = "sql" | "files" | "shell" | "leak" | "mcp_tool" | "other";
 
 /** Gate flags (contracts/risk.md, "Gate indicators"). */

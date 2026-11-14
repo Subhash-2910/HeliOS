@@ -22,10 +22,37 @@ from typing import Any, Iterator
 
 os.environ.setdefault("HELIOS_DEV", "1")
 
+import tempfile  # noqa: E402
+
 import psycopg  # noqa: E402
 import pytest  # noqa: E402
 
+from app.config import settings  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
+
+# The app store. Unit tests never use the live one: tests that start the app without their own
+# database (TestClient(app), e.g. test_routes.py) would otherwise write uploads, sessions and gate
+# actions into data/helios.sqlite of a running HeliOS. The e2e smoke runs the demo path against the
+# real seeded store on purpose, so it keeps it, also when both folders run in one pytest session.
+UNIT_DIR = Path(__file__).resolve().parent / "unit"
+_REAL_STORE = (settings.data_dir, settings.app_db_path)
+_UNIT_DATA = Path(tempfile.mkdtemp(prefix="helios-tests-"))
+_UNIT_STORE = (_UNIT_DATA, _UNIT_DATA / "helios.sqlite")
+
+
+def _use_store(store: tuple[Path, Path]) -> None:
+    object.__setattr__(settings, "data_dir", store[0])
+    object.__setattr__(settings, "app_db_path", store[1])
+
+
+_use_store(_UNIT_STORE)  # from the start, so nothing done while importing test modules reaches the live store
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Before each test's fixtures are set up: the temp store for unit tests, the real one otherwise."""
+    _use_store(_UNIT_STORE if Path(item.path).resolve().is_relative_to(UNIT_DIR) else _REAL_STORE)
 ADMIN_DSN = os.environ.get("HELIOS_PG_ADMIN_DSN", "postgresql://helios:helios@localhost:5433/postgres")
 DEMO_DB, TEMPLATE_DB = "helios_demo", "helios_seed"
 
