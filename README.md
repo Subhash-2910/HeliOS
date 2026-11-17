@@ -224,7 +224,7 @@ helios.py            Cross-platform task runner
 **Vision:** checking script contents before they run, undo for files, team approvals and roles, hardware-backed
 signing keys (passkeys), and more connectors, from the same gate and the same rules.
 
-### Built as part of Wackiest'25 Hackathon Selection
+### Built as part of Colossus 3.0
 ## 👥 Team Members
 
 - **Subhash Kashyap K H** - [github](https://github.com/Subhash-2910) 
