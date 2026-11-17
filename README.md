@@ -223,3 +223,11 @@ helios.py            Cross-platform task runner
 
 **Vision:** checking script contents before they run, undo for files, team approvals and roles, hardware-backed
 signing keys (passkeys), and more connectors, from the same gate and the same rules.
+
+### Built as part of Wackiest'25 Hackathon Selection
+## 👥 Team Members
+
+- **Subhash Kashyap K H** - [github](https://github.com/Subhash-2910) 
+- **Sai Sagar** - [github](https://github.com/Saisagar31) 
+- **Rohan N Karadigudd** - [github](https://github.com/RohanNK86)
+- **Niranjan Nishore** - [github](https://github.com/Sky00raider)
