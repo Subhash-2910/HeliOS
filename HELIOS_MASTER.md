@@ -6,7 +6,9 @@
 > Claude Code hook or an MCP proxy. This file still describes everything already
 > built, and its rules still apply. Where the two disagree, `docs/PIVOT.md` wins.
 
-Single source of truth for building, demoing and pitching HeliOS at COLOSSUS 3.0 (Open Innovation track). Claude Code builds from this file plus `contracts/`.
+Single source of truth for building, demoing and pitching HeliOS. For the Toggle Wars submission, use
+[`docs/FLAGSMITH_HACKATHON.md`](docs/FLAGSMITH_HACKATHON.md) as the track-specific framing. Claude Code
+builds from this file plus `contracts/`.
 
 **Team:** Niranjan, Subhash, Rohan (Claude Pro, Claude Code), Sagar (Antigravity; design, deck, video, presentation).
 
@@ -1046,7 +1048,7 @@ Token names are fixed; only the values changed from the earlier purple palette. 
 - **Shadows:** none in grey. Depth comes from the `--bg-*` steps and `--line`.
 - **Glow:** `0 0 24px rgba(245,165,36,0.35)` for brand; `0 0 32px rgba(255,77,94,0.45)` for frozen. Only on active or critical elements.
 - **Risk ramp (sunlight):** `--sun-gold` (soft gold) → `--sun-orange` (ember) → `--danger` (burning red), with the changes at 0.30 and 0.70. Used by `RiskDial` and `RiskBreakdownBars`. `--ok` green is not part of the ramp; it marks outcomes (passed, restored, verified, and the safer query's result numbers).
-- **Background:** warm near-black (`--bg-0`) with the Retro Grid at the bottom in low-opacity gold and pink, so the UI still echoes the COLOSSUS deck without the purple synthwave look.
+- **Background:** warm near-black (`--bg-0`) with the Retro Grid at the bottom in low-opacity gold and pink, retaining the product's original visual language without the purple synthwave look.
 - **Big numbers:** `@number-flow/react` for `BigNumber` and every live counter (customers, orders, suite score), with tabular figures. Timing per §6.2.
 - **Libraries:** shadcn/ui (Radix), Tailwind, Framer Motion, Zustand, cmdk (command palette), Sonner (toasts), `@number-flow/react`, `@noble/ed25519` (signing, T5). From Magic UI, only these three pieces, copied in as local files: Retro Grid (background), Border Beam (pending frozen card), Shimmer Button (Approve + sign). No Aceternity, Base UI or Vaul. Anything beyond this list must be named in the session summary first.
 - **Effect budget:** effects only on the hero moments in §6.2 (freeze, sign, rejection, undo restore, Sun Chariot metrics, scoreboard flip). Everything else is calm.

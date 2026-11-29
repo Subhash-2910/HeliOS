@@ -14,7 +14,7 @@
 <img src="https://img.shields.io/badge/verdicts-deterministic%2C%20no%20LLM-2EE6A6?style=flat-square" alt="Deterministic verdicts, no LLM">
 <img src="https://img.shields.io/badge/incidents-32%2F32%20stopped-FF2E93?style=flat-square" alt="32 of 32 incidents stopped">
 <img src="https://img.shields.io/badge/harmless-67%2F67%20allowed-22D3EE?style=flat-square" alt="67 of 67 harmless actions allowed">
-<img src="https://img.shields.io/badge/COLOSSUS%203.0-open%20innovation-FF2E93?style=flat-square" alt="COLOSSUS 3.0">
+<img src="https://img.shields.io/badge/Toggle%20Wars-AI%20Agents%20%26%20Feature%20Flags-FF2E93?style=flat-square" alt="Toggle Wars: AI Agents and Feature Flags">
 
 <br><br>
 
@@ -35,6 +35,11 @@
 > what the call would **actually do** (232 files including `.git` and `.env`, 4,820 customers and
 > 19,302 orders, a secret leaving for an unknown server) and answer **allow**, **hold** for a person, or
 > **block**. No model takes part in a verdict, so a tricked agent can't argue its way past it.
+
+> **Toggle Wars submission — AI Agents and Feature Flags:** HeliOS is the human-approval boundary for an
+> agent that operates Flagsmith. The agent can inspect a requested rollout and prepare its Flagsmith
+> change; HeliOS makes the proposed action, its scope and audit trail visible before a person permits
+> the change. See the [Flagsmith hackathon guide](docs/FLAGSMITH_HACKATHON.md) for the judged workflow.
 
 <br>
 
@@ -112,6 +117,10 @@ flowchart LR
 
 - **Claude Code** and **Codex**: one command installs a hook that asks HeliOS before every tool call and reports what came back after it. If HeliOS is unreachable, the Claude Code hook falls back to Claude Code's own permission prompt and the MCP proxy refuses the call. Neither silently allows.
 - **Any MCP client** (Claude Desktop, Cursor, custom agents): point it at the HeliOS proxy instead of the real servers.
+- **Flagsmith agents:** run the included Flagsmith MCP proxy configuration and import the rollout-review
+  policy. An agent can prepare a feature-flag rollout, but the person approving it sees the proposed tool
+  call and HeliOS records the decision. The core gate stays provider-neutral, so the same control works
+  for other agent tools too.
 - **Two laptops:** `helios.py up --stage --lan` serves HeliOS on the network, and the hook on a developer's laptop points at it. The hook sends the folder's file list, so a wipe on that laptop is still counted exactly.
 
 ## Proof
