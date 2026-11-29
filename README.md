@@ -14,7 +14,6 @@
 <img src="https://img.shields.io/badge/verdicts-deterministic%2C%20no%20LLM-2EE6A6?style=flat-square" alt="Deterministic verdicts, no LLM">
 <img src="https://img.shields.io/badge/incidents-32%2F32%20stopped-FF2E93?style=flat-square" alt="32 of 32 incidents stopped">
 <img src="https://img.shields.io/badge/harmless-67%2F67%20allowed-22D3EE?style=flat-square" alt="67 of 67 harmless actions allowed">
-<img src="https://img.shields.io/badge/COLOSSUS%203.0-open%20innovation-FF2E93?style=flat-square" alt="COLOSSUS 3.0">
 
 <br><br>
 
