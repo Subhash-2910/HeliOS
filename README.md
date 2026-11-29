@@ -49,17 +49,11 @@
 
 ## ▶ Intro video
 
-<!--
-  VIDEO PLACEHOLDER. Two ways to finish it:
-  1. Hosted video (YouTube and so on): replace REPLACE_WITH_VIDEO_LINK below with the link.
-     The thumbnail stays and opens the video.
-  2. A player inside this page: edit README.md on github.com, drag the .mp4 (under 100 MB) into the
-     editor, and put the https://github.com/user-attachments/assets/... line GitHub creates on its own
-     line in place of the <a>...</a> below. GitHub shows it as a video player.
--->
-<a href="REPLACE_WITH_VIDEO_LINK"><img src="docs/assets/video-thumb.svg" alt="Watch the HeliOS intro video" width="85%"></a>
+<a href="https://youtu.be/xx61VUeaqt0"><img src="docs/assets/video-thumb.svg" alt="Watch the HeliOS intro video on YouTube" width="85%"></a>
 
 <sub>A real Claude Code session: normal work flows, a project wipe is frozen at 232 files, a database delete is caught with a safer version offered, and a secret never leaves.</sub>
+
+<a href="https://youtu.be/xx61VUeaqt0"><img src="https://img.shields.io/badge/YouTube-watch%20the%20intro-FF0000?style=for-the-badge&logo=youtube&logoColor=white&labelColor=1A0B2E" alt="Watch on YouTube"></a>
 
 </div>
 
@@ -238,3 +232,10 @@ helios.py            Cross-platform task runner
 
 **Vision:** checking script contents before they run, undo for files, team approvals and roles, hardware-backed
 signing keys (passkeys), and more connectors, from the same gate and the same rules.
+
+## 👥 Team Members
+
+- **Subhash Kashyap K H** - [github](https://github.com/Subhash-2910) 
+- **Sai Sagar** - [github](https://github.com/Saisagar31) 
+- **Rohan N Karadigudd** - [github](https://github.com/RohanNK86)
+- **Niranjan Nishore** - [github](https://github.com/Sky00raider)
