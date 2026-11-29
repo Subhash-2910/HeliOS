@@ -49,7 +49,7 @@
 
 ## ▶ Intro video
 
-<a href="https://youtu.be/xx61VUeaqt0"><img src="docs/assets/video-thumb.svg" alt="Watch the HeliOS intro video on YouTube" width="85%"></a>
+<a href="https://youtu.be/gjNnZlCDzWA"><img src="docs/assets/video-thumb.svg" alt="Watch the HeliOS intro video on YouTube" width="85%"></a>
 
 <sub>A real Claude Code session: normal work flows, a project wipe is frozen at 232 files, a database delete is caught with a safer version offered, and a secret never leaves.</sub>
 
